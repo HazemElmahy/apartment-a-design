@@ -53,3 +53,9 @@ p{margin:0}
   .stage{height:62vh}
   aside{border-left:0;border-top:1px solid var(--line);overflow:visible}
 }
+
+.dpad{position:absolute;right:14px;bottom:14px;display:grid;grid-template-columns:repeat(3,52px);gap:6px;z-index:4}
+.dpad[hidden]{display:none}
+.dpad button{height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;opacity:.92}
+.dpad button.on{background:var(--accent);color:var(--accent-ink)}
+@media (max-width:900px){.hint{max-width:calc(100% - 200px)}}

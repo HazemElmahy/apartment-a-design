@@ -190,9 +190,30 @@ var HINT0 = hint.textContent;
 function toolbarState() {
   bWalk.textContent = walking ? "Leave walk mode" : "Walk inside"; bWalk.setAttribute("aria-pressed", String(walking));
   bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
-  hint.textContent = walking ? "Click the view to look around with the mouse · W A S D or arrow keys to walk · Shift to run · doors open as you approach · Esc to release the mouse" : HINT0;
+  pad.hidden = !walking;
+  hint.textContent = walking && TOUCH ? "Drag on the view to look around \u00B7 use the buttons to walk and turn \u00B7 doors open as you approach" : walking ? "Click the view to look around with the mouse · W A S D or arrow keys to walk · Shift to run · doors open as you approach · Esc to release the mouse" : HINT0;
 }
 bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
+// on-screen walk buttons and finger look, for phones and tablets
+var pad = document.createElement("div"); pad.className = "dpad"; pad.hidden = true; pad.setAttribute("aria-label", "Walk controls");
+[["ArrowLeft", "Turn left", "\u27F2"], ["KeyW", "Walk forward", "\u25B2"], ["ArrowRight", "Turn right", "\u27F3"], ["KeyA", "Step left", "\u25C0"], ["KeyS", "Walk back", "\u25BC"], ["KeyD", "Step right", "\u25B6"]].forEach(function (d) {
+  var b = document.createElement("button"); b.type = "button"; b.textContent = d[2]; b.setAttribute("aria-label", d[1]);
+  function on(e) { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} keys[d[0]] = true; b.classList.add("on"); }
+  function off() { keys[d[0]] = false; b.classList.remove("on"); }
+  b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("lostpointercapture", off);
+  b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  pad.appendChild(b);
+});
+document.querySelector(".stage").appendChild(pad);
+var look = null, cv = renderer.domElement;
+cv.addEventListener("pointerdown", function (e) { if (!walking || e.pointerType === "mouse") return; look = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
+cv.addEventListener("pointermove", function (e) {
+  if (!walking || !look || e.pointerId !== look.id) return; var dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
+  yaw += dx * 0.005; pitch = Math.max(-1.3, Math.min(1.3, pitch + dy * 0.005));
+});
+function endLook(e) { if (look && e.pointerId === look.id) look = null; }
+cv.addEventListener("pointerup", endLook); cv.addEventListener("pointercancel", endLook);
+var TOUCH = (window.matchMedia && matchMedia("(pointer: coarse)").matches);
 bDoor.addEventListener("click", function () { doorsOpen = !doorsOpen; toolbarState(); });
 toolbarState();
 var bw = $("btn-walls");
