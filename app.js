@@ -1,0 +1,207 @@
+/* Page logic: <body data-room="master|bed2|reception|kitchen|bath|all"> */
+(function () {
+"use strict";
+var ROOMS = window.ROOMS, page = document.body.getAttribute("data-room"), ALL = page === "all";
+var KEY = "apartment-b-choices", sel = {};
+ROOMS.forEach(function (r) { sel[r.id] = r.pick; });
+try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); ROOMS.forEach(function (r) { if (saved[r.id] >= 0 && saved[r.id] < r.options.length) sel[r.id] = saved[r.id]; }); } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function $(id) { return document.getElementById(id); }
+
+// ---------- navigation ----------
+$("nav").innerHTML = '<a href="index.html"' + (ALL ? ' aria-current="page"' : "") + ">Whole apartment</a>" +
+  ROOMS.map(function (r) { return '<a href="' + r.id + '.html"' + (r.id === page ? ' aria-current="page"' : "") + ">" + esc(r.short || r.name) + "</a>"; }).join("") + '<a href="plan.html">Original plan</a>';
+
+// ---------- three.js ----------
+var view = $("view"), renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true;
+view.appendChild(renderer.domElement);
+var scene = new THREE.Scene(); scene.background = new THREE.Color("#e8eceb").convertSRGBToLinear();
+try { var pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; } catch (e) {}
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb9b2a4, 0.35));
+var sun = new THREE.DirectionalLight(0xfff4e2, 1.25); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun); scene.add(sun.target);
+var camera = new THREE.PerspectiveCamera(40, 1, 0.1, 200), controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.maxPolarAngle = Math.PI / 2 - 0.03; controls.enableDamping = false; controls.screenSpacePanning = false;
+
+var world = new THREE.Group(); scene.add(world);
+var built = [];          // {room, group}
+var center = new THREE.Vector3(), radius = 5, hideNear = true, lowWalls = ALL;
+var X0 = 10.07;          // apartment origin in the building plan
+
+function clearWorld() { while (world.children.length) world.remove(world.children[0]); built = []; }
+function label(text, x, y, z) {
+  var c = document.createElement("canvas"), g = c.getContext("2d"); c.width = 512; c.height = 96;
+  g.font = "600 44px 'IBM Plex Sans', 'Segoe UI', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.lineWidth = 10; g.strokeStyle = "rgba(255,255,255,.92)"; g.strokeText(text, 256, 48); g.fillStyle = "#1b2a2e"; g.fillText(text, 256, 48);
+  var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+  var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.6, 0.675, 1); s.position.set(x, z, y); s.renderOrder = 10; return s;
+}
+function build() {
+  clearWorld();
+  if (ALL) {
+    ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id]); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
+    var extra = new THREE.Group(); world.add(extra);
+    function slab(x, y, w, d, kind, name, colr) {
+      var m = kind ? SK.floorMaterial(kind) : SK.mat(colr, 0.9), f = SK.floorMesh([[x - X0 - 0.15, y - 0.15], [x - X0 + w + 0.15, y - 0.15], [x - X0 + w + 0.15, y + d + 0.15], [x - X0 - 0.15, y + d + 0.15]], m); f.position.y = -0.002; extra.add(f);
+      if (name) world.add(label(name, x - X0 + w / 2, y + d / 2, 3.1));
+    }
+    slab(15.81, 3.99, 2.1, 0.98, "tile", "Hall"); slab(10.19, 0.25, 2.75, 4.6, null, "Stairs", "#c9c6bf"); slab(15.81, 0.25, 2.1, 1.2, null, "Shaft", "#8f9499");
+    var bal = [[21.38, 5.1], [23.18, 5.53], [23.42, 6.88], [23.37, 8.25], [23.24, 8.92], [23.43, 10.03], [23.18, 10.67], [22.62, 11.09], [21.92, 11.15], [21.31, 10.83], [20.27, 11.07], [18.98, 11.12], [17.39, 10.95], [17.23, 9.7], [21.38, 9.7]];
+    var bf = SK.floorMesh(bal.map(function (p) { return [p[0] - X0, p[1]]; }), SK.floorMaterial("tile")); bf.position.y = -0.004; extra.add(bf); world.add(label("Balcony", 22.4 - X0, 8.0, 1.6));
+    // balcony parapet, 1.05 m high
+    var pm2 = SK.mat("#e3ded3", 0.9);
+    for (var i = 0; i < 12; i++) { var a = bal[i], b = bal[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), me = new THREE.Mesh(new THREE.BoxGeometry(L + 0.1, 1.05, 0.1), pm2);
+      me.position.set((a[0] + b[0]) / 2 - X0, 0.525, (a[1] + b[1]) / 2); me.rotation.y = -Math.atan2(dy, dx); me.castShadow = me.receiveShadow = true; extra.add(me); }
+    center.set((23.45 - X0) / 2, 0.6, 5.6); radius = 9.2;
+  } else {
+    var r = ROOMS.filter(function (q) { return q.id === page; })[0], g = SK.buildRoom(r, sel[r.id]); world.add(g); built.push({ room: r, group: g });
+    center.set(r.W / 2, 0.8, r.D / 2); radius = 0.5 * Math.sqrt(r.W * r.W + r.D * r.D + 7.8);
+  }
+  sun.target.position.copy(center); sun.position.set(center.x - radius * 0.9, radius * 2.2, center.z + radius * 1.1);
+  var sc = sun.shadow.camera; sc.left = sc.bottom = -radius * 1.5; sc.right = sc.top = radius * 1.5; sc.near = 0.5; sc.far = radius * 6; sc.updateProjectionMatrix();
+  applyWalls(); if (walking) { collect(); var fp = freeSpot(camera.position.x, camera.position.z); camera.position.x = fp[0]; camera.position.z = fp[1]; } draw();
+}
+function applyWalls() { SK.clip.constant = (lowWalls && !walking) ? 1.15 : 99; }
+var NORM = { N: [0, -1], S: [0, 1], W: [-1, 0], E: [1, 0] };
+function updateHidden() {
+  var dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z, l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  var top = Math.hypot(camera.position.x - controls.target.x, camera.position.z - controls.target.z) < 0.25 * (camera.position.y - controls.target.y);
+  world.children.forEach(function (o) { if (o.isSprite) o.visible = !walking; });
+  built.forEach(function (b) { var w = b.group.userData.walls; for (var s in w) w[s].visible = walking || lowWalls || !hideNear || top || (NORM[s][0] * dx + NORM[s][1] * dz) < 0.3; });
+}
+var dirty = true, walking = false, doorsOpen = false, keys = {}, yaw = 0, pitch = 0, colliders = [], lastT = 0, RAD = 0.22;
+function draw() { dirty = true; }
+function collect() {
+  colliders = []; world.updateMatrixWorld(true); var bx = new THREE.Box3();
+  world.traverse(function (o) {
+    if (!o.isMesh) return; for (var p = o; p; p = p.parent) if (p.userData && p.userData.noCollide) return;
+    bx.setFromObject(o); if (bx.max.y < 0.3 || bx.min.y > 1.6) return; colliders.push([bx.min.x, bx.min.z, bx.max.x, bx.max.z]);
+  });
+}
+function free(x, z) { for (var i = 0; i < colliders.length; i++) { var c = colliders[i]; if (x > c[0] - RAD && x < c[2] + RAD && z > c[1] - RAD && z < c[3] + RAD) return false; } return true; }
+function freeSpot(x, z) { for (var r = 0; r < 4; r += 0.15) for (var a = 0; a < 6.28; a += 0.4) { var px = x + r * Math.cos(a), pz = z + r * Math.sin(a); if (free(px, pz)) return [px, pz]; } return [x, z]; }
+function stepWalk(dt) {
+  var turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += turn * dt * 1.9;
+  var f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (f || s) {
+    var sp = (keys.ShiftLeft || keys.ShiftRight ? 4.0 : 2.0) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    var dx = (fx * f - fz * s) * sp, dz = (fz * f + fx * s) * sp, x = camera.position.x, z = camera.position.z;
+    if (free(x + dx, z)) x += dx; if (free(x, z + dz)) z += dz; camera.position.x = x; camera.position.z = z;
+  }
+  camera.position.y = 1.6; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0);
+}
+var tmpV = new THREE.Vector3();
+function stepDoors(dt) {
+  var moved = false;
+  built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p) {
+    var d = p.userData.door, target = doorsOpen ? 1 : 0;
+    if (walking) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
+    if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; moved = true; }
+  }); });
+  return moved;
+}
+function loop(t) {
+  var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+  if (walking) { stepWalk(dt); dirty = true; }
+  if (stepDoors(dt)) dirty = true;
+  if (dirty) { dirty = false; updateHidden(); renderer.render(scene, camera); }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+function startWalk() {
+  walking = true; controls.enabled = false; applyWalls(); collect(); tip.hidden = true;
+  var sx, sz, lx, lz;
+  if (ALL) { var rc = ROOMS.filter(function (q) { return q.id === "reception"; })[0]; sx = rc.gx - X0 + 0.5; sz = rc.gy + 1.0; lx = sx + 3; lz = sz + 2.5; }
+  else { sx = center.x; sz = center.z; lx = sx; lz = sz - 1; }
+  var p = freeSpot(sx, sz); camera.position.set(p[0], 1.6, p[1]); yaw = Math.atan2(-(lx - p[0]), -(lz - p[1])); pitch = 0;
+  camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix(); toolbarState(); draw();
+}
+function stopWalk() {
+  walking = false; controls.enabled = true; if (document.pointerLockElement) document.exitPointerLock();
+  camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); setView("3d");
+}
+window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); });
+window.addEventListener("keyup", function (e) { keys[e.code] = false; });
+window.addEventListener("blur", function () { keys = {}; });
+renderer.domElement.addEventListener("click", function () { if (walking && !document.pointerLockElement && renderer.domElement.requestPointerLock) { try { var q = renderer.domElement.requestPointerLock(); if (q && q.catch) q.catch(function () {}); } catch (e) {} } });
+document.addEventListener("mousemove", function (e) {
+  if (!walking) return; if (document.pointerLockElement !== renderer.domElement && !(e.buttons & 1)) return;
+  yaw -= (e.movementX || 0) * 0.0026; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.movementY || 0) * 0.0026));
+});
+function resize() { var w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); draw(); }
+function setView(kind) {
+  var fit = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * (camera.aspect < 1.2 ? 1.25 : 0.95);
+  controls.target.copy(center);
+  if (kind === "top") camera.position.set(center.x, center.y + fit * 0.95, center.z + 0.01);
+  else { var e = THREE.MathUtils.degToRad(ALL ? 48 : 36), a = THREE.MathUtils.degToRad(ALL ? 20 : 38); camera.position.set(center.x - Math.sin(a) * Math.cos(e) * fit, center.y + Math.sin(e) * fit, center.z + Math.cos(a) * Math.cos(e) * fit); }
+  controls.update(); draw();
+}
+controls.addEventListener("change", draw); window.addEventListener("resize", resize);
+if (window.ResizeObserver) new ResizeObserver(resize).observe(view);
+
+// ---------- hover: name and size of a piece ----------
+var tip = $("tip"), ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+renderer.domElement.addEventListener("pointermove", function (e) {
+  if (e.buttons || walking) { tip.hidden = true; return; }
+  var b = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(mouse, camera);
+  var hits = ray.intersectObjects(world.children, true), it = null;
+  for (var i = 0; i < hits.length && !it; i++) { var o = hits[i].object, vis = true; for (var p = o; p; p = p.parent) { if (!p.visible) vis = false; } if (!vis) continue; for (p = o; p; p = p.parent) if (p.userData && p.userData.item) { it = p.userData.item; break; } if (!it) break; }
+  if (it && it.c !== "rug") { tip.hidden = false; tip.textContent = it.n + (it.s ? "  ·  " + it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : ""); tip.style.left = (e.clientX - b.left + 14) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; }
+  else tip.hidden = true;
+});
+renderer.domElement.addEventListener("pointerleave", function () { tip.hidden = true; });
+
+// ---------- side panel ----------
+var CAT = { sleep: "#8fb0de", store: "#c79d68", seat: "#7fbd9d", table: "#e0c05a", fix: "#aab6bb", decor: "#d79bb7" };
+function pieces(opt) {
+  return '<ul class="pieces">' + opt.items.filter(function (it) { return it.n && it.c !== "rug"; }).map(function (it) {
+    return '<li><i style="background:' + CAT[it.c] + '"></i><span>' + esc(it.n) + (it.k ? "<small>" + esc(it.k) + "</small>" : "") + '</span><span class="sz">' + esc(it.s) + "</span></li>"; }).join("") + "</ul>";
+}
+function panel() {
+  var h = "";
+  if (ALL) {
+    h += '<h1>Whole apartment</h1><p class="muted">Choose one layout per room. Your choices are remembered and also used on the room pages.</p>';
+    ROOMS.forEach(function (r) {
+      h += '<div class="pickrow"><label for="pick-' + r.id + '">' + esc(r.name) + '</label><select id="pick-' + r.id + '" data-room="' + r.id + '">' +
+        r.options.map(function (o, i) { return '<option value="' + i + '"' + (i === sel[r.id] ? " selected" : "") + ">" + esc(o.name) + (i === r.pick ? " (my pick)" : "") + "</option>"; }).join("") +
+        '</select><a href="' + r.id + '.html">Open room</a></div>';
+    });
+  } else {
+    var r = built[0].room, o = r.options[sel[r.id]];
+    h += "<h1>" + esc(r.name) + '</h1><p class="dims">' + r.W.toFixed(2) + " × " + r.D.toFixed(2) + " m · " + (r.W * r.D).toFixed(1) + ' m²</p><p class="muted">' + esc(r.fixed) + "</p>";
+    h += '<div class="tabs" role="group" aria-label="Layout options">' + r.options.map(function (q, i) { return '<button type="button" class="tab" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + (i + 1) + ". " + esc(q.name) + (i === r.pick ? '<span class="mine">my pick</span>' : "") + "</button>"; }).join("") + "</div>";
+    h += '<p class="idea">' + esc(o.idea) + '</p><h2>Pieces, width × depth in cm</h2>' + pieces(o) + "<h2>What this gives you</h2><ul class=\"notes\">" + o.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>";
+  }
+  $("panel").innerHTML = h;
+}
+$("panel").addEventListener("click", function (e) { var b = e.target.closest(".tab"); if (!b) return; sel[page] = +b.getAttribute("data-i"); save(); build(); panel(); });
+$("panel").addEventListener("change", function (e) { var s = e.target; if (s.tagName !== "SELECT") return; sel[s.getAttribute("data-room")] = +s.value; save(); build(); });
+
+// ---------- toolbar ----------
+$("btn-3d").addEventListener("click", function () { if (walking) stopWalk(); else setView("3d"); });
+$("btn-top").addEventListener("click", function () { if (walking) stopWalk(); setView("top"); });
+var tb = document.querySelector(".toolbar"), bWalk = document.createElement("button"), bDoor = document.createElement("button"), hint = document.querySelector(".hint");
+bWalk.type = bDoor.type = "button"; bWalk.id = "btn-walk"; bDoor.id = "btn-doors"; tb.appendChild(bDoor); tb.appendChild(bWalk);
+var HINT0 = hint.textContent;
+function toolbarState() {
+  bWalk.textContent = walking ? "Leave walk mode" : "Walk inside"; bWalk.setAttribute("aria-pressed", String(walking));
+  bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
+  hint.textContent = walking ? "Click the view to look around with the mouse · W A S D or arrow keys to walk · Shift to run · doors open as you approach · Esc to release the mouse" : HINT0;
+}
+bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
+bDoor.addEventListener("click", function () { doorsOpen = !doorsOpen; toolbarState(); });
+toolbarState();
+var bw = $("btn-walls");
+function wallLabel() { bw.textContent = ALL ? (lowWalls ? "Walls: low" : "Walls: full height") : (hideNear ? "Near walls: hidden" : "Near walls: shown"); bw.setAttribute("aria-pressed", String(ALL ? lowWalls : hideNear)); }
+bw.addEventListener("click", function () { if (ALL) { lowWalls = !lowWalls; applyWalls(); } else hideNear = !hideNear; wallLabel(); draw(); });
+wallLabel();
+
+build(); panel(); resize(); setView("3d");
+if (location.hash === "#walk") startWalk();
+if (location.hash === "#doors") { doorsOpen = true; toolbarState(); }
+window.__ready = true;
+})();

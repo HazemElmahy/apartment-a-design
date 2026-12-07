@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apartment B, original floor plan</title>
+<link rel="stylesheet" href="style.css">
+<style>
+body{height:auto;display:block}
+.doc{max-width:1280px;margin:0 auto;padding:22px 18px 56px;display:flex;flex-direction:column;gap:26px}
+.doc section{display:flex;flex-direction:column;gap:10px}
+.doc h1{font-size:1.5rem}
+.doc h2{font:600 1.15rem var(--display);text-transform:none;letter-spacing:0;color:var(--ink);margin:0}
+.doc p{max-width:70ch;color:var(--muted)}
+.frame{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.frame iframe{display:block;width:100%;height:86vh;min-height:560px;border:0}
+.frame img{display:block;width:100%;height:auto;background:#fff}
+.links{display:flex;flex-wrap:wrap;gap:8px 16px}
+.links a{color:var(--accent)}
+</style>
+</head>
+<body>
+<header><span class="brand">Apartment B furnishing</span>
+<nav aria-label="Pages"><a href="index.html">Whole apartment</a><a href="master.html">Master bedroom</a><a href="bed2.html">Bedroom 2</a><a href="reception.html">Reception</a><a href="kitchen.html">Kitchen</a><a href="bath.html">Bathroom</a><a href="plan.html" aria-current="page">Original plan</a></nav></header>
+<div class="doc">
+  <div>
+    <h1>Original floor plan</h1>
+    <p>The architect's sheet for the first upper floor, and the 3D model of the whole floor that was built from it. The furnishing pages use apartment B, the right half, with bedroom 3 merged into the reception.</p>
+  </div>
+  <section>
+    <h2>Scanned sheet</h2>
+    <div class="frame"><a href="floor-plan.pdf"><img src="floor-plan.jpg" alt="Scanned architectural floor plan of the first upper floor with two apartments around one staircase" width="1806" height="1174"></a></div>
+    <div class="links"><a href="floor-plan.pdf">Open the PDF</a></div>
+  </section>
+  <section>
+    <h2>3D model of the whole floor</h2>
+    <p>Both apartments as drawn, with brick walls, columns, arched windows and a walk-through mode. Use the controls inside the model to switch views.</p>
+    <div class="frame"><iframe src="floor-3d.html" title="3D model of the first floor with both apartments"></iframe></div>
+    <div class="links"><a href="floor-3d.html">Open the model on its own page</a></div>
+  </section>
+</div>
+</body>
+</html>
