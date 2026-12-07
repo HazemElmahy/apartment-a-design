@@ -2,7 +2,7 @@
 (function () {
 "use strict";
 var H = 2.8, T = 0.15, OPP = { N: "S", S: "N", E: "W", W: "E" };
-var SK = window.SK = { H: H, T: T };
+var SK = window.SK = { H: H, T: T, models: {} };
 SK.clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), 99);   // walls are cut above this height
 var cache = {}, G = null, rng = Math.random;
 
@@ -190,7 +190,12 @@ P.table = function (it, h, m) {
   [q[0], q[2] - 0.05].forEach(function (lx) { [q[1], q[3] - 0.05].forEach(function (ly) { box(lx, ly, lx + 0.05, ly + 0.05, 0, h - 0.04, WOOD_D()); }); });
 };
 P.dressing = function (it) {
-  var r = this.rect(it), f = this.front(it); this.table(it, 0.76, WHITE()); rbox(inset(r, 0.03), 0.6, 0.72, WHITE());
+  var r = this.rect(it), f = this.front(it);
+  if (it.model && SK.models[it.model]) {   // imported model: its front faces +Z, turn it to face the room
+    var piv = new THREE.Group(); piv.add(SK.models[it.model].clone()); piv.rotation.y = { S: 0, E: Math.PI / 2, N: Math.PI, W: -Math.PI / 2 }[f];
+    piv.position.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2); G.add(piv); return;
+  }
+  this.table(it, 0.76, WHITE()); rbox(inset(r, 0.03), 0.6, 0.72, WHITE());
   var w = sideRect(r, OPP[f], 0.03), lx = longx(w), k = (lx ? w[2] - w[0] : w[3] - w[1]) * 0.2;
   rbox(lx ? [w[0] + k, w[1], w[2] - k, w[3]] : [w[0], w[1] + k, w[2], w[3] - k], 0.8, 1.22, MIRROR());
 };
@@ -250,7 +255,7 @@ P.tub = function (it) {
 };
 P.wallshelf = function (it) { var r = this.rect(it); rbox(r, 1.42, 1.45, WOOD()); books(inset(r, 0.02), 1.45, 0.6); };
 
-var KEYS = [["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
+var KEYS = [["dressing", "dressing"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
   ["desk chair", "deskchair"], ["dining chairs", "chair"], ["stool", "stool"], ["desk", "desk"], ["sofa", "sofa"], ["armchair", "armchair"], ["bench", "bench"], ["dressing", "dressing"],
   ["coffee table", "coffee"], ["side table", "side"], ["dining table", "dining"], ["tv shelf", "cabinet"], ["sideboard", "cabinet"], ["cabinet", "cabinet"], ["console", "cabinet"], ["plant", "plant"],
   ["washing machine", "wm"], ["worktop", "worktop"], ["breakfast bar", "bar"], ["sink", "sink"], ["cooker", "cooker"], ["fridge", "fridge"], ["chest", "chest"], ["freezer", "freezer"],

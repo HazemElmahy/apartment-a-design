@@ -200,7 +200,17 @@ function wallLabel() { bw.textContent = ALL ? (lowWalls ? "Walls: low" : "Walls:
 bw.addEventListener("click", function () { if (ALL) { lowWalls = !lowWalls; applyWalls(); } else hideNear = !hideNear; wallLabel(); draw(); });
 wallLabel();
 
+var hm = /o(\d)/.exec(location.hash); if (hm && !ALL && +hm[1] < ROOMS.filter(function (q) { return q.id === page; })[0].options.length) sel[page] = +hm[1];
 build(); panel(); resize(); setView("3d");
+// imported furniture models (needs the site to be served over http)
+if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dressing/").load("model.mtl", function (mt) {
+  mt.preload(); new THREE.OBJLoader().setMaterials(mt).setPath("models/dressing/").load("model.obj", function (o) {
+    o.scale.setScalar(0.01); o.updateMatrixWorld(true); var bb = new THREE.Box3().setFromObject(o);
+    o.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+    o.traverse(function (c) { if (c.isMesh) { c.castShadow = c.receiveShadow = true; } });
+    var g = new THREE.Group(); g.add(o); SK.models.dressing = g; build();
+  });
+});
 if (location.hash === "#walk") startWalk();
 if (location.hash === "#doors") { doorsOpen = true; toolbarState(); }
 window.__ready = true;

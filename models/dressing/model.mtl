@@ -1,0 +1,180 @@
+newmtl m0
+Kd 0.6275 0.5686 0.5294
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m1
+Kd 0.4235 0.3686 0.3333
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m2
+Kd 0.6902 0.6392 0.6078
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m3
+Kd 0.8235 0.7059 0.5490
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m4
+Kd 0.5333 0.5333 0.5333
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m5
+Kd 1.0000 0.8980 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m6
+Kd 0.0157 0.0392 0.0118
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m7
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160032.jpg
+newmtl m8
+Kd 0.2784 0.1882 0.1098
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m9
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160031.jpg
+newmtl m10
+Kd 0.8235 0.7059 0.5490
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m11
+Kd 0.0000 0.0000 0.0000
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m12
+Kd 0.4980 0.4980 0.4980
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m13
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160039.jpg
+newmtl m14
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160042.jpg
+newmtl m15
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160046.jpg
+newmtl m16
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160048.jpg
+newmtl m17
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160050.jpg
+newmtl m18
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160044.jpg
+newmtl m19
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160040.jpg
+newmtl m20
+Kd 0.1765 0.1765 0.1765
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m21
+Kd 0.0863 0.0863 0.0863
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m22
+Kd 0.9725 0.9725 0.9725
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m23
+Kd 0.9020 0.3176 0.0000
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m24
+Kd 0.4980 0.4980 0.4980
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m25
+Kd 0.0000 0.0000 0.0000
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m26
+Kd 0.2000 0.2000 0.2000
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m27
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160060.jpg
+newmtl m28
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160062.jpg
+newmtl m29
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160064.jpg
+newmtl m30
+Kd 0.1686 0.1686 0.1686
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m31
+Kd 0.9294 0.9294 0.9294
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m32
+Kd 0.9294 0.9294 0.9294
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m33
+Kd 0.1686 0.1686 0.1686
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m34
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160086.jpg
+newmtl m35
+Kd 0.0078 0.0078 0.0118
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m36
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160088.jpg
+newmtl m37
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160089.jpg
+newmtl m38
+Kd 0.8000 0.8000 0.8000
+Ka 0.2 0.2 0.2
+illum 1
+map_Kd _02160093.jpg
+newmtl m39
+Kd 0.0196 0.0196 0.0196
+Ka 0.2 0.2 0.2
+illum 1
+newmtl m40
+Kd 0.6824 0.6588 0.6471
+Ka 0.2 0.2 0.2
+illum 1
