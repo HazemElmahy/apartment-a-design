@@ -25,10 +25,13 @@ function save() { try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidde
 try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
 try { var qh = new URLSearchParams(location.search).get("hide"); if (qh !== null) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); qh.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = d > 0 ? t.slice(d + 1) : t; if (hidden[id] && /^[a-z]+\d+$/.test(v)) hidden[id].push(v); }); } } catch (e) {}
+try { var qc = parseInt(new URLSearchParams(location.search).get("curtain"), 10); if (qc >= 1 && qc <= 3) sub.curtain = qc - 1; } catch (e) {}
+if (!(sub.curtain >= 0 && sub.curtain <= 2)) sub.curtain = 0; SK.curtainMode = sub.curtain;   // how curtains open: 0 centre, 1 left, 2 right
 function syncUrl() {
   try { var q = new URLSearchParams(location.search);
     var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
     ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
+    if (sub.curtain) q.set("curtain", sub.curtain + 1); else q.delete("curtain");
     if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
     history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
 }
@@ -128,7 +131,7 @@ function stepDoors(dt) {
     var d = p.userData.door, dk = b.room.id + ":" + di, target = (doorState[dk] != null ? doorState[dk] : doorsOpen) ? 1 : 0; d.key = dk;
     if (walking) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
     if (!d.seen && !walking) { d.seen = 1; if (target) d.t = 0.999; }   // a rebuilt door starts where it was left
-    if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; moved = true; }
+    if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; if (d.apply) d.apply(e); moved = true; }
   }); });
   return moved;
 }
@@ -210,7 +213,7 @@ function panel() {
     h += "<h1>" + esc(r.name) + '</h1><p class="dims">' + r.W.toFixed(2) + " × " + r.D.toFixed(2) + " m · " + (r.W * r.D).toFixed(1) + " m²</p>";
     h += '<h2>Layout</h2><div class="chips one" role="group" aria-label="Layout">' + r.options.map(function (q, i) { return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + esc(q.name) + "</button>"; }).join("") + "</div>";
     o = Object.assign({}, o, { items: effective(r) });
-    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it. " + (TOUCHY ? "Tap" : "Click") + " a door to open it.</p>";
+    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it. " + (TOUCHY ? "Tap a door or the curtain to open it; press and hold the curtain" : "Click a door or the curtain to open it; right-click or hold the curtain") + " to change how it opens.</p>";
     if (hidden[r.id].length) h += '<button type="button" class="copy" id="restore">Put back ' + hidden[r.id].length + " removed piece" + (hidden[r.id].length > 1 ? "s" : "") + "</button>";
     h += copy;
     h += fold("about", "About this layout", '<p class="idea">' + esc(o.idea) + "</p>" + al.map(function (a) { return '<p class="muted"><b>' + esc(a.def.title) + ":</b> " + esc(a.cur.idea) + "</p>"; }).join("") + '<ul class="notes">' + o.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>");
@@ -247,7 +250,25 @@ function pickAt(x, y) {
   return null;
 }
 function closeMenu() { menu.hidden = true; menuCtx = null; }
-function drawMenu() {   // a ring of round buttons around the tapped point: first the groups, then one group's choices
+function ring(title, size, btn, back) {   // lay the buttons out in a circle around the tapped point
+  var n = btn.length, R = n <= 1 ? 0 : n === 2 ? 62 : n <= 4 ? 84 : n <= 6 ? 100 : 118, st = document.querySelector(".stage").getBoundingClientRect();
+  var cx = Math.max(R + 46, Math.min(menuCtx.x, st.width - R - 46)), cy = Math.max(R + 128, Math.min(menuCtx.y, st.height - R - 46));
+  if (n === 1) cy = Math.max(190, Math.min(menuCtx.y, st.height - 34));
+  var h = '<div class="cap" style="bottom:' + (n === 1 ? 112 : R + 50) + 'px"><b>' + esc(title) + "</b>" + (size ? "<span>" + esc(size) + "</span>" : "") + "</div>";
+  h += '<button type="button" class="hub" data-act="' + (back ? "back" : "close") + '" aria-label="' + (back ? "Back" : "Close") + '">' + (back ? "‹" : "×") + "</button>";
+  btn.forEach(function (b, i) { var a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(n, 1), x = n === 1 ? 0 : Math.cos(a) * R, y = n === 1 ? -62 : Math.sin(a) * R;
+    h += b.replace('class="rb', 'style="left:' + x.toFixed(0) + "px;top:" + y.toFixed(0) + "px;animation-delay:" + (i * 25) + 'ms" class="rb'); });
+  menu.innerHTML = h; menu.style.left = cx + "px"; menu.style.top = cy + "px";
+}
+var CURTAIN = ["From the centre", "From the left", "From the right"];
+function curtainOpen(k) { return doorState[k] != null ? doorState[k] : doorsOpen; }
+function drawCurtainMenu() {
+  var k = menuCtx.curtain, m = sub.curtain || 0;
+  var btn = [].concat(CURTAIN.map(function (t, i) { return '<button type="button" class="rb" data-cm="' + i + '" aria-pressed="' + (i === m) + '">' + t + "</button>"; }));
+  ring("Curtain opens", "", btn, false);
+}
+function drawMenu() {
+  if (menuCtx && menuCtx.curtain) { drawCurtainMenu(); return; }   // a ring of round buttons around the tapped point: first the groups, then one group's choices
   if (!menuCtx) return; var r = menuCtx.room, list = effective(r), it = null; list.forEach(function (q) { if (q._id === menuCtx.id) it = q; });
   var zone = it ? it._zone : menuCtx.zone, groups = zone ? altsOf(r).filter(function (a) { return a.def.zone === zone; }) : [], btn = [], lvl = null;
   groups.forEach(function (a) { if (a.key === menuCtx.level) lvl = a; });
@@ -256,33 +277,40 @@ function drawMenu() {   // a ring of round buttons around the tapped point: firs
     groups.forEach(function (a) { btn.push('<button type="button" class="rb" data-grp="' + a.key + '"><b>' + esc(a.def.title) + "</b><small>" + esc(a.cur.short || a.cur.name) + "</small></button>"); });
     if (it) btn.push('<button type="button" class="rb danger" data-act="remove">Remove</button>');
   }
-  var n = btn.length, R = n <= 1 ? 0 : n === 2 ? 62 : n <= 4 ? 84 : n <= 6 ? 100 : 118, st = document.querySelector(".stage").getBoundingClientRect();
   var title = lvl ? lvl.def.title : (it ? it.n : menuCtx.title), size = (!lvl && it && it.s) ? it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : "";
-  var cx = Math.max(R + 46, Math.min(menuCtx.x, st.width - R - 46)), cy = Math.max(R + 128, Math.min(menuCtx.y, st.height - R - 46));
-  if (n === 1) cy = Math.max(190, Math.min(menuCtx.y, st.height - 34));
-  var h = '<div class="cap" style="bottom:' + (n === 1 ? 112 : R + 50) + 'px"><b>' + esc(title) + "</b>" + (size ? "<span>" + esc(size) + "</span>" : "") + "</div>";
-  h += '<button type="button" class="hub" data-act="' + (lvl ? "back" : "close") + '" aria-label="' + (lvl ? "Back" : "Close") + '">' + (lvl ? "‹" : "×") + "</button>";
-  btn.forEach(function (b, i) { var a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(n, 1), x = n === 1 ? 0 : Math.cos(a) * R, y = n === 1 ? -62 : Math.sin(a) * R;
-    h += b.replace('class="rb', 'style="left:' + x.toFixed(0) + "px;top:" + y.toFixed(0) + "px;animation-delay:" + (i * 25) + 'ms" class="rb'); });
-  menu.innerHTML = h; menu.style.left = cx + "px"; menu.style.top = cy + "px"; menuCtx.zone = zone; if (it) menuCtx.title = it.n;
+  ring(title, size, btn, !!lvl); menuCtx.zone = zone; if (it) menuCtx.title = it.n;
 }
 function openMenu(res, x, y) {
   var st = document.querySelector(".stage").getBoundingClientRect();
   menuCtx = { room: res.room, id: res.item._id, zone: res.item._zone, title: res.item.n, level: null, x: x - st.left, y: y - st.top }; menu.hidden = false; tip.hidden = true; drawMenu();
 }
-function tapAt(x, y) {
+function tapAt(x, y, held) {   // held: a long press or a right-click
+  built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p, di) { p.userData.door.key = b.room.id + ":" + di; }); });   // doors are named here too, in case no frame has run since the last rebuild
   var res = pickAt(x, y);
+  if (held && res && res.door && res.door.curtain && res.door.key) { var st = document.querySelector(".stage").getBoundingClientRect(); menuCtx = { curtain: res.door.key, x: x - st.left, y: y - st.top }; menu.hidden = false; tip.hidden = true; drawMenu(); return; }
   if (res && res.door) { var k = res.door.key; if (k) { doorState[k] = !(doorState[k] != null ? doorState[k] : doorsOpen); draw(); } closeMenu(); return; }
   if (res && res.item && res.room) openMenu(res, x, y); else closeMenu();
 }
-var down = null;
-renderer.domElement.addEventListener("pointerdown", function (e) { down = (walking || e.button > 0) ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
-renderer.domElement.addEventListener("pointerup", function (e) { var d = down; down = null; if (!d || walking) return; if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && performance.now() - d.t < 600) tapAt(e.clientX, e.clientY); });
-renderer.domElement.addEventListener("contextmenu", function (e) { if (walking) return; var res = pickAt(e.clientX, e.clientY); if (res && res.item && res.room) { e.preventDefault(); openMenu(res, e.clientX, e.clientY); } });
+var down = null, holdT = 0, heldAt = 0;
+function endHold() { clearTimeout(holdT); holdT = 0; }
+renderer.domElement.addEventListener("pointerdown", function (e) {
+  endHold(); down = (walking || e.button > 0) ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+  if (down) holdT = setTimeout(function () { if (!down) return; var d = down; down = null; heldAt = performance.now(); tapAt(d.x, d.y, true); }, 550);   // long press
+});
+renderer.domElement.addEventListener("pointermove", function (e) { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) >= 8) { down = null; endHold(); } });
+renderer.domElement.addEventListener("pointerup", function (e) { endHold(); var d = down; down = null; if (!d || walking) return; if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) tapAt(e.clientX, e.clientY, false); });
+renderer.domElement.addEventListener("pointercancel", function () { down = null; endHold(); });
+renderer.domElement.addEventListener("contextmenu", function (e) {
+  if (walking) return; if (performance.now() - heldAt < 1200) { e.preventDefault(); return; }   // a touch long press already handled it
+  var res = pickAt(e.clientX, e.clientY); if (res && (res.door || (res.item && res.room))) { e.preventDefault(); down = null; endHold(); tapAt(e.clientX, e.clientY, true); } });
 document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) closeMenu(); });
 menu.addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b || !menuCtx) return; var r = menuCtx.room, act = b.getAttribute("data-act");
   if (act === "close") { closeMenu(); return; }
+  if (menuCtx.curtain) {
+    if (act === "toggle") { doorState[menuCtx.curtain] = !curtainOpen(menuCtx.curtain); draw(); }
+    else if (b.hasAttribute("data-cm")) { sub.curtain = +b.getAttribute("data-cm"); SK.curtainMode = sub.curtain; save(); syncUrl(); build(); }
+    drawMenu(); return; }
   if (act === "back") { menuCtx.level = null; drawMenu(); return; }
   if (b.hasAttribute("data-grp")) { menuCtx.level = b.getAttribute("data-grp"); drawMenu(); return; }
   if (act === "remove") { if (hidden[r.id].indexOf(menuCtx.id) < 0) hidden[r.id].push(menuCtx.id); save(); syncUrl(); build(); panel(); closeMenu(); return; }
@@ -343,7 +371,7 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
 });
 if (location.hash === "#walk") startWalk();
 var cm = /cam([-\d.,]+)/.exec(location.hash); if (cm) { var cv6 = cm[1].split(",").map(Number); camera.position.set(cv6[0], cv6[1], cv6[2]); controls.target.set(cv6[3], cv6[4], cv6[5]); controls.update(); hideNear = false; draw(); }   // for testing: #cam3,2,2,0,1,2
-var tm = /tap([\d.]+),([\d.]+)/.exec(location.hash); if (tm) setTimeout(function () { var b = renderer.domElement.getBoundingClientRect(); tapAt(b.left + b.width * +tm[1], b.top + b.height * +tm[2]); var gm = /grp=(\w+)/.exec(location.hash); if (gm && menuCtx) { menuCtx.level = gm[1]; drawMenu(); } }, 2500);   // for testing: #tap0.3,0.6
-if (location.hash === "#doors") { doorsOpen = true; toolbarState(); }
+var tm = /tap([\d.]+),([\d.]+)/.exec(location.hash); if (tm) setTimeout(function () { var b = renderer.domElement.getBoundingClientRect(); tapAt(b.left + b.width * +tm[1], b.top + b.height * +tm[2], /hold/.test(location.hash)); var gm = /grp=(\w+)/.exec(location.hash); if (gm && menuCtx) { menuCtx.level = gm[1]; drawMenu(); } }, 2500);   // for testing: #tap0.3,0.6
+if (/doors/.test(location.hash)) { doorsOpen = true; toolbarState(); }
 window.__ready = true;
 })();

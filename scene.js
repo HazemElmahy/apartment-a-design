@@ -481,6 +481,23 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     piv.userData.door = { base: base, delta: d * 0.96, t: 0, center: new THREE.Vector3((h[0] + e[0]) / 2, 1, (h[1] + e[1]) / 2) };
     G.add(piv); doors.push(piv);
   }
+  function addCurtain(sd, o) {   // two pleated panels on a rod across an open doorway; they gather to the sides when opened
+    var fr = { N: [[o.a, -T / 2], [o.b, -T / 2], [0, 1]], S: [[o.a, D + T / 2], [o.b, D + T / 2], [0, -1]], W: [[-T / 2, o.a], [-T / 2, o.b], [1, 0]], E: [[W + T / 2, o.a], [W + T / 2, o.b], [-1, 0]] }[sd];
+    var a = fr[0], b = fr[1], inn = fr[2], w = o.b - o.a, off = T / 2 + 0.07, piv = new THREE.Group();
+    var cm = special("curtain", function () { return new THREE.MeshStandardMaterial({ color: col("#cdbfa8"), roughness: 1, clippingPlanes: [SK.clip] }); });
+    var rm = special("crod", function () { return new THREE.MeshStandardMaterial({ color: col("#3a2a1e"), roughness: 0.4, clippingPlanes: [SK.clip] }); });
+    piv.position.set(a[0] + inn[0] * off, 0, a[1] + inn[1] * off); piv.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+    var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w + 0.24, 12), rm); rod.rotation.z = Math.PI / 2; rod.position.set(w / 2, 2.14, 0); piv.add(rod);
+    var mode = SK.curtainMode || 0, full = w + 0.12, parts = mode === 1 ? [[0, full]] : mode === 2 ? [[1, full]] : [[0, full / 2], [1, full / 2]];   // [anchored at the far end?, length]
+    var halves = parts.map(function (q) {
+      var side = q[0], len = q[1], g = new THREE.Group(); g.position.x = side ? w + 0.06 : -0.06; piv.add(g);
+      var n = Math.max(4, Math.round(len / 0.075)), st = len / n;
+      for (var i = 0; i < n; i++) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.1, 10), cm); pl.position.set((side ? -1 : 1) * (i + 0.5) * st, 1.07, (i % 2 ? 0.012 : -0.012)); pl.castShadow = pl.receiveShadow = true; g.add(pl); }
+      return g; });
+    piv.userData.noCollide = true;
+    piv.userData.door = { base: piv.rotation.y, delta: 0, t: 0, center: new THREE.Vector3((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2), curtain: true, apply: function (e) { halves.forEach(function (g) { g.scale.x = 1 - (halves.length > 1 ? 0.76 : 0.8) * e; }); } };
+    G.add(piv); doors.push(piv);
+  }
   "NSEW".split("").forEach(function (sd) {
     G = walls[sd] = new THREE.Group(); root.add(G); var wm = WALL(), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
     function seg(a, b, z0, z1, m, t0, t1) {
@@ -492,7 +509,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     r.ops.filter(function (o) { return o.wall === sd; }).sort(function (a, b) { return a.a - b.a; }).forEach(function (o) {
       seg(cur, o.a, 0, H);
       if (o.kind === "window") { var z = windowZ(o); seg(o.a, o.b, 0, z[0]); seg(o.a, o.b, z[1], H); seg(o.a, o.b, z[0], z[1], WGLASS(), 0.07, 0.09); }
-      else { seg(o.a, o.b, 2.1, H); if (o.kind === "door") addDoor(sd, o); }
+      else { seg(o.a, o.b, 2.1, H); if (o.kind === "door") addDoor(sd, o); else if (o.curtain) addCurtain(sd, o); }
       cur = o.b;
     });
     seg(cur, L + ext, 0, H);
