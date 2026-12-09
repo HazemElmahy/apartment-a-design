@@ -8,15 +8,27 @@ try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); ROOMS.forEach(f
 // a second, smaller choice some layouts share (r.alts), e.g. the entrance corner of the reception; address parameter is its key, ?entry=2
 var sub = {};
 try { sub = JSON.parse(localStorage.getItem(KEY + "-sub") || "{}") || {}; } catch (e) {}
-function altOf(r) { var o = r.options[sel[r.id]], a = o.alt && r.alts && r.alts[o.alt]; if (!a) return null; if (!(sub[o.alt] >= 0 && sub[o.alt] < a.list.length)) sub[o.alt] = 0; return { key: o.alt, def: a, cur: a.list[sub[o.alt]] }; }
-function extraItems(r) { var a = altOf(r); return a ? a.cur.items : null; }
-function save() { try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
+function altsOf(r) { var o = r.options[sel[r.id]]; return [].concat(o.alt || []).filter(function (k) { return r.alts && r.alts[k]; }).map(function (k) { var a = r.alts[k]; if (!(sub[k] >= 0 && sub[k] < a.list.length)) sub[k] = 0; return { key: k, def: a, cur: a.list[sub[k]] }; }); }
+// pieces the visitor removed, per room: ids are "b3" (4th piece of the layout) or "entry0" (1st piece of the chosen shoe cabinet)
+var hidden = {};
+try { hidden = JSON.parse(localStorage.getItem(KEY + "-hide") || "{}") || {}; } catch (e) {}
+ROOMS.forEach(function (r) { if (!Array.isArray(hidden[r.id])) hidden[r.id] = []; });
+function effective(r) {   // every piece to draw for the current choices, each with an id and the zone whose options apply to it
+  var list = [], hid = hidden[r.id], skip = false;
+  r.options[sel[r.id]].items.forEach(function (it, i) { list.push(Object.assign({}, it, { _id: "b" + i, _zone: it.zone || null })); });
+  altsOf(r).forEach(function (a) { (a.cur.items || []).forEach(function (it, i) { list.push(Object.assign({}, it, { _id: a.key + i, _alt: a.key, _zone: a.def.zone || null })); }); });
+  return list.filter(function (it) { if (it.n) skip = hid.indexOf(it._id) >= 0; return !skip; });   // unnamed pieces belong to the named one before them
+}
+function flagsOf(r) { var f = null; altsOf(r).forEach(function (a) { if (a.cur.set) f = Object.assign(f || {}, a.cur.set); }); return f; }
+function save() { try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
 // the layout is also carried in the address so a link opens the same thing: room pages ?layout=4, apartment page ?master=1&reception=4 (numbers as on the tabs)
 try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
+try { var qh = new URLSearchParams(location.search).get("hide"); if (qh !== null) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); qh.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = d > 0 ? t.slice(d + 1) : t; if (hidden[id] && /^[a-z]+\d+$/.test(v)) hidden[id].push(v); }); } } catch (e) {}
 function syncUrl() {
   try { var q = new URLSearchParams(location.search);
-    ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) { var a = altOf(r); if (a) q.set(a.key, sub[a.key] + 1); } });
+    var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
+    ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
     if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
     history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
 }
@@ -57,7 +69,7 @@ function label(text, x, y, z) {
 function build() {
   clearWorld();
   if (ALL) {
-    ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], extraItems(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
+    ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
     var extra = new THREE.Group(); world.add(extra);
     function slab(x, y, w, d, kind, name, colr) {
       var m = kind ? SK.floorMaterial(kind) : SK.mat(colr, 0.9), f = SK.floorMesh([[x - X0 - 0.15, y - 0.15], [x - X0 + w + 0.15, y - 0.15], [x - X0 + w + 0.15, y + d + 0.15], [x - X0 - 0.15, y + d + 0.15]], m); f.position.y = -0.002; extra.add(f);
@@ -72,7 +84,7 @@ function build() {
       me.position.set((a[0] + b[0]) / 2 - X0, 0.525, (a[1] + b[1]) / 2); me.rotation.y = -Math.atan2(dy, dx); me.castShadow = me.receiveShadow = true; extra.add(me); }
     center.set((23.45 - X0) / 2, 0.6, 5.6); radius = 9.2;
   } else {
-    var r = ROOMS.filter(function (q) { return q.id === page; })[0], g = SK.buildRoom(r, sel[r.id], extraItems(r)); world.add(g); built.push({ room: r, group: g });
+    var r = ROOMS.filter(function (q) { return q.id === page; })[0], g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); world.add(g); built.push({ room: r, group: g });
     center.set(r.W / 2, 0.8, r.D / 2); radius = 0.5 * Math.sqrt(r.W * r.W + r.D * r.D + 7.8);
   }
   sun.target.position.copy(center); sun.position.set(center.x - radius * 0.9, radius * 2.2, center.z + radius * 1.1);
@@ -109,11 +121,13 @@ function stepWalk(dt) {
   camera.position.y = 1.6; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0);
 }
 var tmpV = new THREE.Vector3();
+var doorState = {};   // doors opened or closed one by one, by tapping them
 function stepDoors(dt) {
   var moved = false;
-  built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p) {
-    var d = p.userData.door, target = doorsOpen ? 1 : 0;
+  built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p, di) {
+    var d = p.userData.door, dk = b.room.id + ":" + di, target = (doorState[dk] != null ? doorState[dk] : doorsOpen) ? 1 : 0; d.key = dk;
     if (walking) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
+    if (!d.seen && !walking) { d.seen = 1; if (target) d.t = 0.999; }   // a rebuilt door starts where it was left
     if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; moved = true; }
   }); });
   return moved;
@@ -175,36 +189,113 @@ function pieces(opt) {
   return '<ul class="pieces">' + opt.items.filter(function (it) { return it.n && it.c !== "rug"; }).map(function (it) {
     return '<li><i style="background:' + CAT[it.c] + '"></i><span>' + esc(it.n) + (it.k ? "<small>" + esc(it.k) + "</small>" : "") + '</span><span class="sz">' + esc(it.s) + "</span></li>"; }).join("") + "</ul>";
 }
+var TOUCHY = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+var openSec = {};   // which fold-out sections the visitor has opened, kept across redraws
+function fold(id, title, body) { return '<details data-sec="' + id + '"' + (openSec[id] ? " open" : "") + "><summary>" + title + "</summary>" + body + "</details>"; }
 function panel() {
-  var h = "";
+  var h = "", copy = '<button type="button" class="copy" id="copy-link">Copy link to this design</button>';
   if (ALL) {
-    h += '<h1>Whole apartment</h1><p class="muted">Choose one layout per room. Your choices are remembered and also used on the room pages.</p>';
+    h += '<h1>Whole apartment</h1><p class="muted">Tap the arrows to change a room.</p>';
     ROOMS.forEach(function (r) {
-      h += '<div class="pickrow"><label for="pick-' + r.id + '">' + esc(r.name) + '</label><select id="pick-' + r.id + '" data-room="' + r.id + '">' +
-        r.options.map(function (o, i) { return '<option value="' + i + '"' + (i === sel[r.id] ? " selected" : "") + ">" + esc(o.name) + (i === r.pick ? " (my pick)" : "") + "</option>"; }).join("") +
-        '</select><a href="' + r.id + '.html?layout=' + (sel[r.id] + 1) + (altOf(r) ? "&" + altOf(r).key + "=" + (sub[altOf(r).key] + 1) : "") + '">Open room</a></div>';
+      var n = r.options.length;
+      h += '<div class="card"><div class="cardhead"><b>' + esc(r.short || r.name) + '</b><a href="' + r.id + '.html?layout=' + (sel[r.id] + 1) + altsOf(r).map(function (a) { return "&" + a.key + "=" + (sub[a.key] + 1); }).join("") + '">Open room</a></div>' +
+        '<div class="step"><button type="button" data-room="' + r.id + '" data-d="-1" aria-label="Previous layout for ' + esc(r.short || r.name) + '">‹</button><div><span>' + esc(r.options[sel[r.id]].name) + "</span><small>" + (sel[r.id] + 1) + " of " + n + '</small></div><button type="button" data-room="' + r.id + '" data-d="1" aria-label="Next layout for ' + esc(r.short || r.name) + '">›</button></div></div>';
     });
+    var nh = 0; ROOMS.forEach(function (r) { nh += hidden[r.id].length; });
+    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it.</p>";
+    if (nh) h += '<button type="button" class="copy" id="restore">Put back ' + nh + " removed piece" + (nh > 1 ? "s" : "") + "</button>";
+    h += copy;
   } else {
-    var r = built[0].room, o = r.options[sel[r.id]];
-    h += "<h1>" + esc(r.name) + '</h1><p class="dims">' + r.W.toFixed(2) + " × " + r.D.toFixed(2) + " m · " + (r.W * r.D).toFixed(1) + ' m²</p><p class="muted">' + esc(r.fixed) + "</p>";
-    h += '<div class="tabs" role="group" aria-label="Layout options">' + r.options.map(function (q, i) { return '<button type="button" class="tab" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + (i + 1) + ". " + esc(q.name) + (i === r.pick ? '<span class="mine">my pick</span>' : "") + "</button>"; }).join("") + "</div>";
-    h += '<p class="idea">' + esc(o.idea) + "</p>";
-    var al = altOf(r);
-    if (al) { h += "<h2>" + esc(al.def.title) + '</h2><div class="tabs" role="group" aria-label="' + esc(al.def.title) + '">' + al.def.list.map(function (q, i) { return '<button type="button" class="tab" data-sub="' + i + '" aria-pressed="' + (i === sub[al.key]) + '">' + String.fromCharCode(65 + i) + ". " + esc(q.name) + "</button>"; }).join("") + '</div><p class="idea">' + esc(al.cur.idea) + "</p>";
-      o = Object.assign({}, o, { items: o.items.concat(al.cur.items) }); }
-    h += '<h2>Pieces, width × depth in cm</h2>' + pieces(o) + "<h2>What this gives you</h2><ul class=\"notes\">" + o.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>";
+    var r = built[0].room, o = r.options[sel[r.id]], al = altsOf(r);
+    h += "<h1>" + esc(r.name) + '</h1><p class="dims">' + r.W.toFixed(2) + " × " + r.D.toFixed(2) + " m · " + (r.W * r.D).toFixed(1) + " m²</p>";
+    h += '<h2>Layout</h2><div class="chips one" role="group" aria-label="Layout">' + r.options.map(function (q, i) { return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + esc(q.name) + "</button>"; }).join("") + "</div>";
+    o = Object.assign({}, o, { items: effective(r) });
+    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it. " + (TOUCHY ? "Tap" : "Click") + " a door to open it.</p>";
+    if (hidden[r.id].length) h += '<button type="button" class="copy" id="restore">Put back ' + hidden[r.id].length + " removed piece" + (hidden[r.id].length > 1 ? "s" : "") + "</button>";
+    h += copy;
+    h += fold("about", "About this layout", '<p class="idea">' + esc(o.idea) + "</p>" + al.map(function (a) { return '<p class="muted"><b>' + esc(a.def.title) + ":</b> " + esc(a.cur.idea) + "</p>"; }).join("") + '<ul class="notes">' + o.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>");
+    h += fold("pieces", "Furniture and sizes (cm)", pieces(o));
+    h += fold("room", "About the room", '<p class="muted">' + esc(r.fixed) + "</p>");
   }
   $("panel").innerHTML = h;
 }
-$("panel").addEventListener("click", function (e) { var b = e.target.closest(".tab"); if (!b) return; if (b.hasAttribute("data-sub")) { var al = altOf(built[0].room); if (al) sub[al.key] = +b.getAttribute("data-sub"); } else sel[page] = +b.getAttribute("data-i"); save(); syncUrl(); build(); panel(); });
-$("panel").addEventListener("change", function (e) { var s = e.target; if (s.tagName !== "SELECT") return; sel[s.getAttribute("data-room")] = +s.value; save(); syncUrl(); build(); panel(); });
+$("panel").addEventListener("toggle", function (e) { var d = e.target; if (d.tagName === "DETAILS") openSec[d.getAttribute("data-sec")] = d.open; }, true);
+$("panel").addEventListener("click", function (e) {
+  var c = e.target.closest("#copy-link");
+  if (c) { var done = function () { c.textContent = "Link copied"; setTimeout(function () { c.textContent = "Copy link to this design"; }, 1800); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, function () { window.prompt("Copy this link", location.href); }); else window.prompt("Copy this link", location.href);
+    return; }
+  if (e.target.closest("#restore")) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); save(); syncUrl(); build(); panel(); closeMenu(); return; }
+  var b = e.target.closest(".chip, .step button"); if (!b) return; var again; closeMenu();
+  if (b.hasAttribute("data-d")) { var id = b.getAttribute("data-room"), n = ROOMS.filter(function (q) { return q.id === id; })[0].options.length; sel[id] = (sel[id] + +b.getAttribute("data-d") + n) % n; hidden[id] = []; again = '.step button[data-room="' + id + '"][data-d="' + b.getAttribute("data-d") + '"]'; }
+  else if (b.hasAttribute("data-key")) { sub[b.getAttribute("data-key")] = +b.getAttribute("data-sub"); again = '.chip[data-key="' + b.getAttribute("data-key") + '"][data-sub="' + b.getAttribute("data-sub") + '"]'; }
+  else { if (sel[page] !== +b.getAttribute("data-i")) hidden[page] = []; sel[page] = +b.getAttribute("data-i"); again = '.chip[data-i="' + b.getAttribute("data-i") + '"]'; }
+  save(); syncUrl(); build(); panel(); var f = $("panel").querySelector(again); if (f) f.focus({ preventScroll: true });
+});
+
+// ---------- tap a piece: its options, remove; tap a door: open or close ----------
+var menu = document.createElement("div"); menu.id = "menu"; menu.hidden = true; menu.setAttribute("role", "dialog"); menu.setAttribute("aria-label", "Piece options"); document.querySelector(".stage").appendChild(menu);
+var menuCtx = null;
+function pickAt(x, y) {
+  var b = renderer.domElement.getBoundingClientRect(); mouse.set((x - b.left) / b.width * 2 - 1, -(y - b.top) / b.height * 2 + 1); updateHidden(); camera.updateMatrixWorld(); world.updateMatrixWorld(true); ray.setFromCamera(mouse, camera);
+  var hits = ray.intersectObjects(world.children, true);
+  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null };
+    for (p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) continue;
+    for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; }
+      built.forEach(function (q) { if (q.group === p) res.room = q.room; }); }
+    return res; }
+  return null;
+}
+function closeMenu() { menu.hidden = true; menuCtx = null; }
+function drawMenu() {   // a ring of round buttons around the tapped point: first the groups, then one group's choices
+  if (!menuCtx) return; var r = menuCtx.room, list = effective(r), it = null; list.forEach(function (q) { if (q._id === menuCtx.id) it = q; });
+  var zone = it ? it._zone : menuCtx.zone, groups = zone ? altsOf(r).filter(function (a) { return a.def.zone === zone; }) : [], btn = [], lvl = null;
+  groups.forEach(function (a) { if (a.key === menuCtx.level) lvl = a; });
+  if (lvl) lvl.def.list.forEach(function (q, i) { btn.push('<button type="button" class="rb" data-key="' + lvl.key + '" data-sub="' + i + '" aria-pressed="' + (i === sub[lvl.key]) + '">' + esc(q.short || q.name) + "</button>"); });
+  else {
+    groups.forEach(function (a) { btn.push('<button type="button" class="rb" data-grp="' + a.key + '"><b>' + esc(a.def.title) + "</b><small>" + esc(a.cur.short || a.cur.name) + "</small></button>"); });
+    if (it) btn.push('<button type="button" class="rb danger" data-act="remove">Remove</button>');
+  }
+  var n = btn.length, R = n <= 1 ? 0 : n === 2 ? 62 : n <= 4 ? 84 : n <= 6 ? 100 : 118, st = document.querySelector(".stage").getBoundingClientRect();
+  var title = lvl ? lvl.def.title : (it ? it.n : menuCtx.title), size = (!lvl && it && it.s) ? it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : "";
+  var cx = Math.max(R + 46, Math.min(menuCtx.x, st.width - R - 46)), cy = Math.max(R + 128, Math.min(menuCtx.y, st.height - R - 46));
+  if (n === 1) cy = Math.max(190, Math.min(menuCtx.y, st.height - 34));
+  var h = '<div class="cap" style="bottom:' + (n === 1 ? 112 : R + 50) + 'px"><b>' + esc(title) + "</b>" + (size ? "<span>" + esc(size) + "</span>" : "") + "</div>";
+  h += '<button type="button" class="hub" data-act="' + (lvl ? "back" : "close") + '" aria-label="' + (lvl ? "Back" : "Close") + '">' + (lvl ? "‹" : "×") + "</button>";
+  btn.forEach(function (b, i) { var a = -Math.PI / 2 + i * 2 * Math.PI / Math.max(n, 1), x = n === 1 ? 0 : Math.cos(a) * R, y = n === 1 ? -62 : Math.sin(a) * R;
+    h += b.replace('class="rb', 'style="left:' + x.toFixed(0) + "px;top:" + y.toFixed(0) + "px;animation-delay:" + (i * 25) + 'ms" class="rb'); });
+  menu.innerHTML = h; menu.style.left = cx + "px"; menu.style.top = cy + "px"; menuCtx.zone = zone; if (it) menuCtx.title = it.n;
+}
+function openMenu(res, x, y) {
+  var st = document.querySelector(".stage").getBoundingClientRect();
+  menuCtx = { room: res.room, id: res.item._id, zone: res.item._zone, title: res.item.n, level: null, x: x - st.left, y: y - st.top }; menu.hidden = false; tip.hidden = true; drawMenu();
+}
+function tapAt(x, y) {
+  var res = pickAt(x, y);
+  if (res && res.door) { var k = res.door.key; if (k) { doorState[k] = !(doorState[k] != null ? doorState[k] : doorsOpen); draw(); } closeMenu(); return; }
+  if (res && res.item && res.room) openMenu(res, x, y); else closeMenu();
+}
+var down = null;
+renderer.domElement.addEventListener("pointerdown", function (e) { down = (walking || e.button > 0) ? null : { x: e.clientX, y: e.clientY, t: performance.now() }; });
+renderer.domElement.addEventListener("pointerup", function (e) { var d = down; down = null; if (!d || walking) return; if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8 && performance.now() - d.t < 600) tapAt(e.clientX, e.clientY); });
+renderer.domElement.addEventListener("contextmenu", function (e) { if (walking) return; var res = pickAt(e.clientX, e.clientY); if (res && res.item && res.room) { e.preventDefault(); openMenu(res, e.clientX, e.clientY); } });
+document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !menu.hidden) closeMenu(); });
+menu.addEventListener("click", function (e) {
+  var b = e.target.closest("button"); if (!b || !menuCtx) return; var r = menuCtx.room, act = b.getAttribute("data-act");
+  if (act === "close") { closeMenu(); return; }
+  if (act === "back") { menuCtx.level = null; drawMenu(); return; }
+  if (b.hasAttribute("data-grp")) { menuCtx.level = b.getAttribute("data-grp"); drawMenu(); return; }
+  if (act === "remove") { if (hidden[r.id].indexOf(menuCtx.id) < 0) hidden[r.id].push(menuCtx.id); save(); syncUrl(); build(); panel(); closeMenu(); return; }
+  if (b.hasAttribute("data-key")) { var k = b.getAttribute("data-key"); sub[k] = +b.getAttribute("data-sub"); hidden[r.id] = hidden[r.id].filter(function (v) { return v.replace(/\d+$/, "") !== k; });
+    save(); syncUrl(); build(); panel(); menu.querySelectorAll(".rb[data-key]").forEach(function (q) { q.setAttribute("aria-pressed", String(+q.getAttribute("data-sub") === sub[k])); }); }
+});
 
 // ---------- toolbar ----------
 $("btn-3d").addEventListener("click", function () { if (walking) stopWalk(); else setView("3d"); });
 $("btn-top").addEventListener("click", function () { if (walking) stopWalk(); setView("top"); });
 var tb = document.querySelector(".toolbar"), bWalk = document.createElement("button"), bDoor = document.createElement("button"), hint = document.querySelector(".hint");
 bWalk.type = bDoor.type = "button"; bWalk.id = "btn-walk"; bDoor.id = "btn-doors"; tb.appendChild(bDoor); tb.appendChild(bWalk);
-var HINT0 = hint.textContent;
+var HINT0 = (window.matchMedia && matchMedia("(pointer: coarse)").matches) ? "Drag to rotate \u00B7 two fingers to move \u00B7 pinch to zoom" : hint.textContent; hint.textContent = HINT0;
 function toolbarState() {
   bWalk.textContent = walking ? "Leave walk mode" : "Walk inside"; bWalk.setAttribute("aria-pressed", String(walking));
   bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
@@ -232,7 +323,7 @@ cv.addEventListener("pointermove", function (e) {
 function endLook(e) { if (look && e.pointerId === look.id) look = null; }
 cv.addEventListener("pointerup", endLook); cv.addEventListener("pointercancel", endLook);
 var TOUCH = (window.matchMedia && matchMedia("(pointer: coarse)").matches);
-bDoor.addEventListener("click", function () { doorsOpen = !doorsOpen; toolbarState(); });
+bDoor.addEventListener("click", function () { doorState = {}; doorsOpen = !doorsOpen; toolbarState(); });
 toolbarState();
 var bw = $("btn-walls");
 function wallLabel() { bw.textContent = ALL ? (lowWalls ? "Walls: low" : "Walls: full height") : (hideNear ? "Near walls: hidden" : "Near walls: shown"); bw.setAttribute("aria-pressed", String(ALL ? lowWalls : hideNear)); }
@@ -251,6 +342,8 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
   });
 });
 if (location.hash === "#walk") startWalk();
+var cm = /cam([-\d.,]+)/.exec(location.hash); if (cm) { var cv6 = cm[1].split(",").map(Number); camera.position.set(cv6[0], cv6[1], cv6[2]); controls.target.set(cv6[3], cv6[4], cv6[5]); controls.update(); hideNear = false; draw(); }   // for testing: #cam3,2,2,0,1,2
+var tm = /tap([\d.]+),([\d.]+)/.exec(location.hash); if (tm) setTimeout(function () { var b = renderer.domElement.getBoundingClientRect(); tapAt(b.left + b.width * +tm[1], b.top + b.height * +tm[2]); var gm = /grp=(\w+)/.exec(location.hash); if (gm && menuCtx) { menuCtx.level = gm[1]; drawMenu(); } }, 2500);   // for testing: #tap0.3,0.6
 if (location.hash === "#doors") { doorsOpen = true; toolbarState(); }
 window.__ready = true;
 })();

@@ -46,6 +46,31 @@ p{margin:0}
 .pickrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding-bottom:10px;border-bottom:1px solid var(--line)}
 .pickrow label{grid-column:1/-1;font-weight:600}
 .pickrow select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 8px;min-width:0;width:100%}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips.one{grid-template-columns:minmax(0,1fr)}
+.chip{min-height:46px;padding:8px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:500 .93rem/1.25 var(--body);text-align:center;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .15s,border-color .15s,transform .08s}
+.chips.one .chip{text-align:left;padding-left:16px}
+.chip:hover{border-color:var(--accent)}
+.chip:active{transform:scale(.97)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.chip:focus-visible,.step button:focus-visible,.copy:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.card{border:1.5px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.cardhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.cardhead a{color:var(--accent);font-size:.88rem;white-space:nowrap}
+.step{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:8px;align-items:center}
+.step button{height:46px;border-radius:12px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font-size:1.5rem;line-height:1;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.step button:hover{border-color:var(--accent)}
+.step button:active{transform:scale(.95)}
+.step div{text-align:center;min-width:0}
+.step span{display:block;font-weight:500;font-size:.95rem}
+.step small{color:var(--muted);font-size:.78rem}
+@media (prefers-reduced-motion:reduce){.chip,.step button{transition:none}.chip:active,.step button:active{transform:none}}
+.copy{font:500 .93rem var(--body);color:var(--ink);background:transparent;border:1.5px dashed var(--line);border-radius:12px;min-height:46px;padding:8px 12px;cursor:pointer;margin-top:6px;touch-action:manipulation}
+.copy:hover{border-color:var(--accent)}
+details{border-top:1px solid var(--line);padding-top:10px}
+details summary{cursor:pointer;font-weight:600;font-size:.95rem;min-height:34px;display:flex;align-items:center;gap:8px}
+details[open] summary{margin-bottom:10px}
+details>*+*{margin-top:8px}
 .pickrow a{color:var(--accent);font-size:.9rem;white-space:nowrap}
 @media (max-width:900px){
   body{height:auto}
@@ -59,3 +84,22 @@ p{margin:0}
 .dpad button{height:52px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:20px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;opacity:.92}
 .dpad button.on{background:var(--accent);color:var(--accent-ink)}
 @media (max-width:900px){.hint{max-width:calc(100% - 200px)}}
+
+.tapnote{font-size:.9rem;color:var(--muted);background:var(--bg);border-radius:12px;padding:10px 12px}
+#menu{position:absolute;z-index:6;width:0;height:0}
+#menu[hidden]{display:none}
+#menu button{position:absolute;border-radius:50%;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;font-family:var(--body);box-shadow:0 6px 18px rgba(0,0,0,.3);animation:pop .2s cubic-bezier(.2,1.3,.4,1) both}
+#menu .rb{width:80px;height:80px;margin:-40px 0 0 -40px;padding:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center;font-size:.72rem;font-weight:500;line-height:1.15;color:var(--ink);background:var(--panel);border:1.5px solid var(--line)}
+#menu .rb b{font-size:.78rem}
+#menu .rb small{font-size:.66rem;color:var(--muted)}
+#menu .rb:hover{border-color:var(--accent)}
+#menu .rb:active{transform:scale(.94)}
+#menu .rb[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+#menu .rb.danger{color:#d0685d;border-color:#d0685d;font-weight:600}
+#menu .rb.danger:hover{background:#c0564b;color:#fff}
+#menu .hub{left:0;top:0;width:46px;height:46px;margin:-23px 0 0 -23px;border:0;background:var(--ink);color:var(--panel);font-size:1.4rem;line-height:1}
+#menu button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#menu .cap{position:absolute;left:0;transform:translateX(-50%);max-width:260px;width:max-content;display:flex;flex-direction:column;align-items:center;gap:1px;text-align:center;background:var(--panel);color:var(--ink);border:1.5px solid var(--line);border-radius:14px;padding:6px 12px;font-size:.84rem;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:none}
+#menu .cap span{font-family:var(--mono);font-size:.74rem;color:var(--muted)}
+@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){#menu button{animation:none}}
