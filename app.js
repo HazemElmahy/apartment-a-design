@@ -8,7 +8,7 @@ try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); ROOMS.forEach(f
 // a second, smaller choice some layouts share (r.alts), e.g. the entrance corner of the reception; address parameter is its key, ?entry=2
 var sub = {};
 try { sub = JSON.parse(localStorage.getItem(KEY + "-sub") || "{}") || {}; } catch (e) {}
-function altsOf(r) { var o = r.options[sel[r.id]]; return [].concat(o.alt || []).filter(function (k) { return r.alts && r.alts[k]; }).map(function (k) { var a = r.alts[k]; if (!(sub[k] >= 0 && sub[k] < a.list.length)) sub[k] = 0; return { key: k, def: a, cur: a.list[sub[k]] }; }); }
+function altsOf(r) { var o = r.options[sel[r.id]]; return [].concat(o.alt || []).filter(function (k) { return r.alts && r.alts[k]; }).map(function (k) { var a = r.alts[k]; if (!(sub[k] >= 0 && sub[k] < a.list.length)) sub[k] = a.first || 0; return { key: k, def: a, cur: a.list[sub[k]] }; }); }
 // pieces the visitor removed, per room: ids are "b3" (4th piece of the layout) or "entry0" (1st piece of the chosen shoe cabinet)
 var hidden = {};
 try { hidden = JSON.parse(localStorage.getItem(KEY + "-hide") || "{}") || {}; } catch (e) {}
@@ -57,6 +57,11 @@ function applyFloors() { SK.floors = {}; ROOMS.forEach(function (r) { var d = fl
 applyFloors();
 function setFloor(id, pat, colr) { if (pat != null) floorp[id] = pat; if (colr != null) floorc[id] = colr; applyFloors(); save(); syncUrl(); build(); panel(); }
 function setTile(id, i) { tilec[id] = i; applyTiles(); save(); syncUrl(); build(); panel(); }
+var TINTS = [["Original", null], ["White", "#f2f0ea"], ["Cream", "#e6dcc6"], ["Beige", "#cdb999"], ["Oak", "#c79a63"], ["Walnut", "#6f4e33"], ["Grey", "#9a9c9c"], ["Charcoal", "#3d4043"], ["Black", "#1c1d1f"], ["Sage", "#9fb09a"], ["Blue", "#7f9fb5"], ["Terracotta", "#b9775c"]];
+var tint = {};   // a colour chosen for one piece: tint[room][piece id] = index in TINTS
+try { tint = JSON.parse(localStorage.getItem(KEY + "-tint") || "{}") || {}; } catch (e) {}
+try { var qt = new URLSearchParams(location.search).get("tint"); if (qt !== null) { tint = {}; qt.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = (d > 0 ? t.slice(d + 1) : t).split("-"), n = parseInt(v[1], 10); if (/^[a-z]+\d+$/.test(v[0]) && n >= 1 && n < TINTS.length) { tint[id] = tint[id] || {}; tint[id][v[0]] = n; } }); } } catch (e) {}
+function applyTints() { SK.itemTints = {}; Object.keys(tint).forEach(function (id) { SK.itemTints[id] = {}; Object.keys(tint[id] || {}).forEach(function (k) { var t = TINTS[tint[id][k]]; if (t && t[1]) SK.itemTints[id][k] = t[1]; }); }); }
 var wallc = {};
 try { wallc = JSON.parse(localStorage.getItem(KEY + "-wall") || "{}") || {}; } catch (e) {}
 try { var qw = new URLSearchParams(location.search).get("wall"); if (qw) qw.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= WALLS.length) wallc[id] = v - 1; }); } catch (e) {}
@@ -64,13 +69,14 @@ function applyWallColors() { SK.wallColors = {}; ROOMS.forEach(function (r) { if
 applyWallColors();
 function swatches(id) { return WALLS.map(function (w, i) { return '<button type="button" class="sw" data-wc="' + i + '" data-room="' + id + '" aria-label="' + w[0] + '" title="' + w[0] + '" aria-pressed="' + (i === wallc[id]) + '"><i style="background:' + w[1] + '"></i></button>'; }); }
 function setWall(id, i) { wallc[id] = i; applyWallColors(); save(); syncUrl(); build(); panel(); }
-function save() { try { localStorage.setItem(KEY + "-wall", JSON.stringify(wallc)); localStorage.setItem(KEY + "-tile", JSON.stringify(tilec)); localStorage.setItem(KEY + "-floor", JSON.stringify({ p: floorp, c: floorc })); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY + "-tint", JSON.stringify(tint)); } catch (e) {} try { localStorage.setItem(KEY + "-wall", JSON.stringify(wallc)); localStorage.setItem(KEY + "-tile", JSON.stringify(tilec)); localStorage.setItem(KEY + "-floor", JSON.stringify({ p: floorp, c: floorc })); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
 // the layout is also carried in the address so a link opens the same thing: room pages ?layout=4, apartment page ?master=1&reception=4 (numbers as on the tabs)
 try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
 try { var qh = new URLSearchParams(location.search).get("hide"); if (qh !== null) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); qh.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = d > 0 ? t.slice(d + 1) : t; if (hidden[id] && /^[a-z]+\d+$/.test(v)) hidden[id].push(v); }); } } catch (e) {}
 try { var qc = parseInt(new URLSearchParams(location.search).get("curtain"), 10); if (qc >= 1 && qc <= 3) sub.curtain = qc - 1; } catch (e) {}
 if (!(sub.curtain >= 0 && sub.curtain <= 2)) sub.curtain = 0; SK.curtainMode = sub.curtain;   // how curtains open: 0 centre, 1 left, 2 right
+var walk0 = null; try { walk0 = new URLSearchParams(location.search).get("walk"); } catch (e) {}   // read before the first syncUrl rewrites the address
 function syncUrl() {
   try { var q = new URLSearchParams(location.search);
     var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
@@ -80,6 +86,8 @@ function syncUrl() {
     var ts = []; Object.keys(TILEROOMS).forEach(function (id) { if ((ALL || id === page) && tilec[id] !== TILEROOMS[id]) ts.push(ALL ? id + "." + (tilec[id] + 1) : tilec[id] + 1); }); if (ts.length) q.set("tile", ts.join(",")); else q.delete("tile");
     [["floor", floorp, 0], ["floorc", floorc, 1]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && f[1][r.id] !== floorDef(r.id)[f[2]]) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
     if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
+    var tq = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) Object.keys(tint[r.id] || {}).forEach(function (k) { if (tint[r.id][k]) tq.push((ALL ? r.id + "." : "") + k + "-" + tint[r.id][k]); }); }); if (tq.length) q.set("tint", tq.join(",")); else q.delete("tint");
+    if (walking) q.set("walk", [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(",")); else q.delete("walk");   // walk mode and where you stand survive a refresh
     history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
 }
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
@@ -116,7 +124,7 @@ function label(text, x, y, z) {
   var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.6, 0.675, 1); s.position.set(x, z, y); s.renderOrder = 10; return s;
 }
-function build() {
+function build() { applyTints();
   clearWorld();
   if (ALL) {
     ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
@@ -157,16 +165,75 @@ function collect() {
     if (!o.isMesh) return; for (var p = o; p; p = p.parent) if (p.userData && p.userData.noCollide) return;
     bx.setFromObject(o); if (bx.max.y < 0.3 || bx.min.y > 1.6) return; colliders.push([bx.min.x, bx.min.z, bx.max.x, bx.max.z]);
   });
+  doorBlocks = [];   // a closed room door or doorway curtain blocks the way until it is opened by hand
+  built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p) { var d = p.userData.door; if (d.manual || d.win) return;
+    p.rotation.y = d.base; if (d.apply) d.apply(0); p.updateMatrixWorld(true); bx.setFromObject(p); doorBlocks.push({ d: d, c: [bx.min.x, bx.min.z, bx.max.x, bx.max.z] });
+    var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; if (d.apply) d.apply(e); p.updateMatrixWorld(true); }); });
 }
-function free(x, z) { for (var i = 0; i < colliders.length; i++) { var c = colliders[i]; if (x > c[0] - RAD && x < c[2] + RAD && z > c[1] - RAD && z < c[3] + RAD) return false; } return true; }
+var doorBlocks = [];
+function inBox(c, x, z, m) { return x > c[0] - m && x < c[2] + m && z > c[1] - m && z < c[3] + m; }
+function free(x, z) {
+  for (var k = 0; k < doorBlocks.length; k++) { var db = doorBlocks[k]; if (db.d.t < 0.6 && inBox(db.c, x, z, RAD * 0.7) && !inBox(db.c, camera.position.x, camera.position.z, RAD * 0.7)) return false; }
+  for (var i = 0; i < colliders.length; i++) { var c = colliders[i]; if (x > c[0] - RAD && x < c[2] + RAD && z > c[1] - RAD && z < c[3] + RAD) return false; } return true; }
 function freeSpot(x, z) { for (var r = 0; r < 4; r += 0.15) for (var a = 0; a < 6.28; a += 0.4) { var px = x + r * Math.cos(a), pz = z + r * Math.sin(a); if (free(px, pz)) return [px, pz]; } return [x, z]; }
+// ---------- walk mode: footsteps and a crosshair to use what you look at ----------
+var walkUrlT = 0, walkUrl = "";
+var strideLeft = 0.3, actx = null, noiseBuf = null, foot = 0, soundOn = true; try { soundOn = localStorage.getItem("walkSound") !== "0"; } catch (e) {}
+function audio() {
+  if (!soundOn) return null; var AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
+  if (!actx) { try { actx = new AC(); } catch (e) { return null; } var n = Math.floor(actx.sampleRate * 0.2); noiseBuf = actx.createBuffer(1, n, actx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; }
+  if (actx.state === "suspended") actx.resume(); return actx;
+}
+function footstep() {   // a soft synthesised step: a short low thump of filtered noise, left and right slightly different
+  var a = audio(); if (!a) return; var t = a.currentTime, src = a.createBufferSource(), lp = a.createBiquadFilter(), g = a.createGain(); foot = 1 - foot;
+  src.buffer = noiseBuf; lp.type = "lowpass"; lp.frequency.value = (foot ? 420 : 340) * (0.9 + Math.random() * 0.2); lp.Q.value = 1.2;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.32, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+  src.connect(lp); lp.connect(g); g.connect(a.destination); src.start(t); src.stop(t + 0.18);
+}
+var aim = document.createElement("div"); aim.id = "aim"; aim.hidden = true; aim.innerHTML = "<i></i><span></span>"; document.querySelector(".stage").appendChild(aim);
+var aimDoor = null, aimT = 0, REACH = 3, infoHtml = "";
+var info = document.createElement("div"); info.id = "info"; info.hidden = true; document.querySelector(".stage").appendChild(info);
+function aimPoint() { var b = renderer.domElement.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }
+function useAt(x, y) { var res = pickAt(x, y), d = res && res.dist <= REACH ? res.door : null; if (!d || !d.key) return false; doorState[d.key] = !(doorState[d.key] != null ? doorState[d.key] : d.t > 0.5); draw(); return true; }
+function changeAt(x, y) {   // walk mode: open the options of the piece, wall or floor you are looking at
+  var res = pickAt(x, y); if (!res || !res.room || res.dist > REACH + 2) return false; var it = res.item || res.owner, st = document.querySelector(".stage").getBoundingClientRect();
+  wheelOn = !!document.pointerLockElement || /wheel/.test(location.hash); wheel.x = wheel.y = 0;   // with the mouse captured the menu works as a wheel: no cursor, push the mouse towards a choice
+  if (it) openMenu({ item: it, room: res.room }, x, y);
+  else if (res.floor || res.wall) { menuCtx = res.floor ? { floor: res.room.id, x: x - st.left, y: y - st.top } : { wall: res.room.id, x: x - st.left, y: y - st.top }; menu.hidden = false; drawMenu(); }
+  else return false; wheelSync(); return true;
+}
+var wheelOn = false, wheel = { x: 0, y: 0 };
+function wheelSync() {   // draw the wheel pointer and mark the choice it points at
+  if (!wheelOn || menu.hidden) return; var dot = menu.querySelector(".wp"); if (!dot) { dot = document.createElement("i"); dot.className = "wp"; menu.appendChild(dot); var cap = menu.querySelector(".cap"); if (cap && !cap.querySelector(".wh")) { var tip2 = document.createElement("span"); tip2.className = "wh"; tip2.textContent = "Push the mouse to a choice and click \u00B7 click the middle to go back"; cap.appendChild(tip2); } }
+  var bs = [].slice.call(menu.querySelectorAll(".rb")), far = 60; bs.forEach(function (b) { far = Math.max(far, Math.hypot(parseFloat(b.style.left) || 0, parseFloat(b.style.top) || 0)); });
+  var len = Math.hypot(wheel.x, wheel.y), mx = far + 24; if (len > mx) { wheel.x *= mx / len; wheel.y *= mx / len; len = mx; }
+  dot.style.left = wheel.x + "px"; dot.style.top = wheel.y + "px";
+  var hot = menu.querySelector(".hub"), best = -2;
+  if (len > 30) bs.forEach(function (b) { var bx = parseFloat(b.style.left) || 0, by = parseFloat(b.style.top) || 0, bl = Math.hypot(bx, by) || 1, d = (bx * wheel.x + by * wheel.y) / (bl * len); if (d > best) { best = d; hot = b; } });
+  [].forEach.call(menu.querySelectorAll(".hot"), function (q) { q.classList.remove("hot"); }); if (hot) hot.classList.add("hot");
+}
+function wheelMove(e) { wheel.x += (e.movementX || 0) * 0.9; wheel.y += (e.movementY || 0) * 0.9; wheelSync(); }
+function wheelClick() {   // choose what the pointer is on; after every choice it returns to the middle, where a click goes back or closes
+  var hot = menu.querySelector(".hot") || menu.querySelector(".hub"); if (hot) hot.click(); wheel.x = wheel.y = 0; if (menu.hidden) wheelOn = false; else wheelSync();
+}
+function updateAim(now) {
+  if (now - aimT < 110) return; aimT = now; var p = aimPoint(), st = document.querySelector(".stage").getBoundingClientRect(), res = pickAt(p[0], p[1]);
+  aimDoor = res && res.door && res.dist <= REACH && res.door.key ? res.door : null; aim.style.left = (p[0] - st.left) + "px"; aim.style.top = (p[1] - st.top) + "px";
+  var aimItem = res && res.room && res.dist <= REACH + 2 && (res.item || res.owner) ? 1 : 0, ku = TOUCH ? "\u25CF" : "E", kc = TOUCH ? "\u270E" : "F";
+  var ai = aimItem ? (res.item || res.owner) : null, keysTxt = aimDoor && aimItem ? ku + " open \u00B7 " + kc + " change" : aimDoor ? ku + " open" : aimItem ? kc + " change" : "";
+  aim.classList.toggle("on", !!aimDoor); aim.lastChild.textContent = menu.hidden ? keysTxt : "";
+  var show = menu.hidden && ai && ai.n, tbr = tb.getBoundingClientRect();   // what you are looking at goes in a corner card under the toolbar, away from the crosshair
+  info.hidden = !show; info.style.top = (tbr.bottom - st.top + 8) + "px";
+  if (show) { var html = (ai && ai.n ? "<b>" + esc(ai.n) + "</b>" + (ai.s ? "<span>" + esc(ai.s + (/inch|Ø/.test(ai.s) ? "" : " cm")) + "</span>" : "") + (ai.k ? "<small>" + esc(ai.k) + "</small>" : "") : ""); if (html !== infoHtml) { infoHtml = html; info.innerHTML = html; } }
+}
 function stepWalk(dt) {
   var turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += turn * dt * 1.9;
   var f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (f || s) {
     var sp = (keys.ShiftLeft || keys.ShiftRight ? 4.0 : 2.0) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     var dx = (fx * f - fz * s) * sp, dz = (fz * f + fx * s) * sp, x = camera.position.x, z = camera.position.z;
-    if (free(x + dx, z)) x += dx; if (free(x, z + dz)) z += dz; camera.position.x = x; camera.position.z = z;
+    var ox = x, oz = z; if (free(x + dx, z)) x += dx; if (free(x, z + dz)) z += dz; camera.position.x = x; camera.position.z = z;
+    strideLeft -= Math.hypot(x - ox, z - oz); if (strideLeft <= 0) { strideLeft = 0.68; footstep(); }
   }
   camera.position.y = 1.6; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0);
 }
@@ -176,7 +243,6 @@ function stepDoors(dt) {
   var moved = false;
   built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p, di) {
     var d = p.userData.door, dk = b.room.id + ":" + di, target = (doorState[dk] != null ? doorState[dk] : (doorsOpen && !d.manual)) ? 1 : 0; d.key = dk;
-    if (walking && !d.manual) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
     if (!d.seen && !walking) { d.seen = 1; if (target) d.t = 0.999; }   // a rebuilt door starts where it was left
     if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; if (d.apply) d.apply(e); moved = true; }
   }); });
@@ -184,30 +250,33 @@ function stepDoors(dt) {
 }
 function loop(t) {
   var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
-  if (walking) { stepWalk(dt); dirty = true; }
+  if (walking) { stepWalk(dt); updateAim(t); dirty = true; if (t - walkUrlT > 800) { walkUrlT = t; var wk = [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(","); if (wk !== walkUrl) { walkUrl = wk; syncUrl(); } } }
   if (stepDoors(dt)) dirty = true;
   if (dirty) { dirty = false; updateHidden(); renderer.render(scene, camera); }
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 function startWalk() {
-  walking = true; controls.enabled = false; applyWalls(); collect(); tip.hidden = true;
+  walking = true; controls.enabled = false; applyWalls(); collect(); tip.hidden = true; aim.hidden = false; audio(); strideLeft = 0.3;
   var sx, sz, lx, lz;
   if (ALL) { var rc = ROOMS.filter(function (q) { return q.id === "reception"; })[0]; sx = rc.gx - X0 + 0.5; sz = rc.gy + 1.0; lx = sx + 3; lz = sz + 2.5; }
   else { sx = center.x; sz = center.z; lx = sx; lz = sz - 1; }
   var p = freeSpot(sx, sz); camera.position.set(p[0], 1.6, p[1]); yaw = Math.atan2(-(lx - p[0]), -(lz - p[1])); pitch = 0;
-  camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix(); toolbarState(); draw();
+  camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix(); toolbarState(); draw(); syncUrl();
 }
 function stopWalk() {
-  walking = false; controls.enabled = true; if (document.pointerLockElement) document.exitPointerLock();
-  camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); setView("3d");
+  walking = false; controls.enabled = true; aim.hidden = true; info.hidden = true; if (document.pointerLockElement) document.exitPointerLock();
+  camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); setView("3d"); syncUrl();
 }
-window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); });
+window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
+  if (walking && !e.repeat && e.code === "KeyF") { if (!menu.hidden) closeMenu(); else { var ac = aimPoint(); changeAt(ac[0], ac[1]); } } });
 window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 window.addEventListener("blur", function () { keys = {}; });
-renderer.domElement.addEventListener("click", function () { if (walking && !document.pointerLockElement && renderer.domElement.requestPointerLock) { try { var q = renderer.domElement.requestPointerLock(); if (q && q.catch) q.catch(function () {}); } catch (e) {} } });
+renderer.domElement.addEventListener("click", function () { if (walking && document.pointerLockElement === renderer.domElement) { if (wheelOn && !menu.hidden) { wheelClick(); return; } var ap = aimPoint(); useAt(ap[0], ap[1]); return; }
+  if (walking && !document.pointerLockElement && renderer.domElement.requestPointerLock) { try { var q = renderer.domElement.requestPointerLock(); if (q && q.catch) q.catch(function () {}); } catch (e) {} } });
 document.addEventListener("mousemove", function (e) {
   if (!walking) return; if (document.pointerLockElement !== renderer.domElement && !(e.buttons & 1)) return;
+  if (wheelOn && !menu.hidden) { wheelMove(e); return; }
   yaw -= (e.movementX || 0) * 0.0026; pitch = Math.max(-1.3, Math.min(1.3, pitch - (e.movementY || 0) * 0.0026));
 });
 function resize() { var w = view.clientWidth, h = view.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); draw(); }
@@ -228,7 +297,7 @@ renderer.domElement.addEventListener("pointermove", function (e) {
   var b = renderer.domElement.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(mouse, camera);
   var hits = ray.intersectObjects(world.children, true), it = null;
   for (var i = 0; i < hits.length && !it; i++) { var o = hits[i].object, vis = true; for (var p = o; p; p = p.parent) { if (!p.visible) vis = false; } if (!vis) continue; for (p = o; p; p = p.parent) if (p.userData && p.userData.item) { it = p.userData.item; break; } if (!it) break; }
-  if (it && it.c !== "rug") { tip.hidden = false; tip.textContent = it.n + (it.s ? "  ·  " + it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : ""); tip.style.left = (e.clientX - b.left + 14) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; }
+  if (it && it.c !== "rug") { tip.hidden = false; tip.innerHTML = "<b>" + esc(it.n) + "</b>" + (it.s ? "<span>" + esc(it.s + (/inch|Ø/.test(it.s) ? "" : " cm")) + "</span>" : "") + (it.k ? "<small>" + esc(it.k) + "</small>" : ""); tip.style.left = (e.clientX - b.left + 14) + "px"; tip.style.top = (e.clientY - b.top + 14) + "px"; }
   else tip.hidden = true;
 });
 renderer.domElement.addEventListener("pointerleave", function () { tip.hidden = true; });
@@ -282,9 +351,9 @@ $("panel").addEventListener("click", function (e) {
   var tb = e.target.closest("[data-tile]"); if (tb) { closeMenu(); setTile(tb.getAttribute("data-room"), +tb.getAttribute("data-tile")); var tf = $("panel").querySelector('[data-tile="' + tb.getAttribute("data-tile") + '"]'); if (tf) tf.focus({ preventScroll: true }); return; }
   var w = e.target.closest(".sw"); if (w) { closeMenu(); setWall(w.getAttribute("data-room"), +w.getAttribute("data-wc")); var wf = $("panel").querySelector('.sw[data-wc="' + w.getAttribute("data-wc") + '"]'); if (wf) wf.focus({ preventScroll: true }); return; }
   var b = e.target.closest(".chip, .step button"); if (!b) return; var again; closeMenu();
-  if (b.hasAttribute("data-d")) { var id = b.getAttribute("data-room"), n = ROOMS.filter(function (q) { return q.id === id; })[0].options.length; sel[id] = (sel[id] + +b.getAttribute("data-d") + n) % n; hidden[id] = []; again = '.step button[data-room="' + id + '"][data-d="' + b.getAttribute("data-d") + '"]'; }
+  if (b.hasAttribute("data-d")) { var id = b.getAttribute("data-room"), n = ROOMS.filter(function (q) { return q.id === id; })[0].options.length; sel[id] = (sel[id] + +b.getAttribute("data-d") + n) % n; hidden[id] = []; tint[id] = {}; again = '.step button[data-room="' + id + '"][data-d="' + b.getAttribute("data-d") + '"]'; }
   else if (b.hasAttribute("data-key")) { sub[b.getAttribute("data-key")] = +b.getAttribute("data-sub"); again = '.chip[data-key="' + b.getAttribute("data-key") + '"][data-sub="' + b.getAttribute("data-sub") + '"]'; }
-  else { if (sel[page] !== +b.getAttribute("data-i")) hidden[page] = []; sel[page] = +b.getAttribute("data-i"); again = '.chip[data-i="' + b.getAttribute("data-i") + '"]'; }
+  else { if (sel[page] !== +b.getAttribute("data-i")) { hidden[page] = []; tint[page] = {}; } sel[page] = +b.getAttribute("data-i"); again = '.chip[data-i="' + b.getAttribute("data-i") + '"]'; }
   save(); syncUrl(); build(); panel(); var f = $("panel").querySelector(again); if (f) f.focus({ preventScroll: true });
 });
 
@@ -294,16 +363,17 @@ var menuCtx = null;
 function pickAt(x, y) {
   var b = renderer.domElement.getBoundingClientRect(); mouse.set((x - b.left) / b.width * 2 - 1, -(y - b.top) / b.height * 2 + 1); updateHidden(); camera.updateMatrixWorld(); world.updateMatrixWorld(true); ray.setFromCamera(mouse, camera);
   var hits = ray.intersectObjects(world.children, true), first = null;
-  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null };
+  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null, dist: hits[i].distance };
     for (p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) continue;
     for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; else if (p.userData.wall) res.wall = true; else if (p.userData.floor) res.floor = true; }
+      if (!res.owner && p.userData && p.userData.item) res.owner = p.userData.item;   // the piece a door or drawer belongs to
       built.forEach(function (q) { if (q.group === p) res.room = q.room; }); }
     if (res.door && first) return res;   // a window or door seen through clear glass (the shower screen) wins over the glass
     if (!first && res.item && o.material && o.material.transparent && o.material.opacity < 0.5) { first = res; continue; }
     return first || res; }
   return first;
 }
-function closeMenu() { menu.hidden = true; menuCtx = null; }
+function closeMenu() { menu.hidden = true; menuCtx = null; wheelOn = false; }
 function ring(title, size, btn, back) {   // lay the buttons out in a circle around the tapped point
   var n = btn.length, R = n <= 1 ? 0 : n === 2 ? 62 : n <= 4 ? 84 : n <= 6 ? 100 : 118, st = document.querySelector(".stage").getBoundingClientRect();
   var cx = Math.max(R + 46, Math.min(menuCtx.x, st.width - R - 46)), cy = Math.max(R + 128, Math.min(menuCtx.y, st.height - R - 46));
@@ -336,9 +406,12 @@ function drawMenu() {
   if (!menuCtx) return; var r = menuCtx.room, list = effective(r), it = null; list.forEach(function (q) { if (q._id === menuCtx.id) it = q; });
   var zone = it ? it._zone : menuCtx.zone, groups = zone ? altsOf(r).filter(function (a) { return a.def.zone === zone; }) : [], btn = [], lvl = null;
   groups.forEach(function (a) { if (a.key === menuCtx.level) lvl = a; });
+  if (it && menuCtx.level === "__tint") { var cur = (tint[r.id] || {})[it._id] || 0;
+    ring(it.n, "Colour: " + TINTS[cur][0], TINTS.map(function (t, i) { return '<button type="button" class="rb sw" data-tc="' + i + '" aria-label="' + t[0] + '" title="' + t[0] + '" aria-pressed="' + (i === cur) + '"><i style="background:' + (t[1] || "linear-gradient(135deg,#fff 44%,#c0564b 44%,#c0564b 56%,#fff 56%)") + '"></i></button>'; }), true); return; }
   if (lvl) lvl.def.list.forEach(function (q, i) { btn.push('<button type="button" class="rb" data-key="' + lvl.key + '" data-sub="' + i + '" aria-pressed="' + (i === sub[lvl.key]) + '"' + (i !== sub[lvl.key] && clashOf(r, lvl.key, i) ? ' data-blocked="1"' : "") + '>' + esc(q.short || q.name) + "</button>"); });
   else {
     groups.forEach(function (a) { btn.push('<button type="button" class="rb" data-grp="' + a.key + '"><b>' + esc(a.def.title) + "</b><small>" + esc(a.cur.short || a.cur.name) + "</small></button>"); });
+    if (it) { var tc = (tint[r.id] || {})[it._id] || 0; btn.push('<button type="button" class="rb" data-act="tint"><b>Colour</b><small>' + esc(TINTS[tc][0]) + "</small></button>"); }
     if (it) btn.push('<button type="button" class="rb danger" data-act="remove">Remove</button>');
   }
   var title = lvl ? lvl.def.title : (it ? it.n : menuCtx.title), size = (!lvl && it && it.s) ? it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : "";
@@ -388,6 +461,8 @@ menu.addEventListener("click", function (e) {
     drawMenu(); return; }
   if (act === "back") { menuCtx.level = null; drawMenu(); return; }
   if (b.hasAttribute("data-grp")) { menuCtx.level = b.getAttribute("data-grp"); drawMenu(); return; }
+  if (act === "tint") { menuCtx.level = "__tint"; drawMenu(); wheelSync(); return; }
+  if (b.hasAttribute("data-tc")) { tint[r.id] = tint[r.id] || {}; var tv = +b.getAttribute("data-tc"); if (tv) tint[r.id][menuCtx.id] = tv; else delete tint[r.id][menuCtx.id]; save(); syncUrl(); build(); panel(); drawMenu(); wheelSync(); return; }
   if (act === "remove") { if (hidden[r.id].indexOf(menuCtx.id) < 0) hidden[r.id].push(menuCtx.id); save(); syncUrl(); build(); panel(); closeMenu(); return; }
   if (b.hasAttribute("data-key")) { var k = b.getAttribute("data-key"), why = +b.getAttribute("data-sub") !== sub[k] && clashOf(r, k, +b.getAttribute("data-sub"));
     if (why) { var cap = menu.querySelector(".cap"); cap.className = "cap warn"; cap.innerHTML = "<b>Doesn't fit there</b><span>It would hit " + esc(why) + ". Move that first.</span>"; return; }
@@ -404,8 +479,8 @@ var HINT0 = (window.matchMedia && matchMedia("(pointer: coarse)").matches) ? "Dr
 function toolbarState() {
   bWalk.textContent = walking ? "Leave walk mode" : "Walk inside"; bWalk.setAttribute("aria-pressed", String(walking));
   bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
-  pad.hidden = !walking;
-  hint.textContent = walking && TOUCH ? "Drag on the view to look around \u00B7 use the buttons to walk and turn \u00B7 doors open as you approach" : walking ? "Click the view to look around with the mouse · W A S D or arrow keys to walk · Shift to run · doors open as you approach · Esc to release the mouse" : HINT0;
+  pad.hidden = !walking; if (typeof bSnd !== "undefined") { bSnd.hidden = !walking; bSnd.textContent = soundOn ? "Steps sound: on" : "Steps sound: off"; bSnd.setAttribute("aria-pressed", String(soundOn)); }
+  hint.textContent = walking && TOUCH ? "Drag to look \u00B7 buttons to walk \u00B7 aim the dot: \u25CF opens, \u270E changes the piece" : walking ? "Click the view to look with the mouse · W A S D to walk · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
 }
 bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
 // on-screen walk buttons and finger look, for phones and tablets
@@ -418,7 +493,13 @@ var pad = document.createElement("div"); pad.className = "dpad"; pad.hidden = tr
   b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   pad.appendChild(b);
 });
+var bUse = document.createElement("button"); bUse.type = "button"; bUse.className = "use"; bUse.textContent = "\u25CF"; bUse.setAttribute("aria-label", "Use what the crosshair points at");
+bUse.addEventListener("click", function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }); pad.appendChild(bUse);
+var bChg = document.createElement("button"); bChg.type = "button"; bChg.className = "chg"; bChg.textContent = "\u270E"; bChg.setAttribute("aria-label", "Change the piece the crosshair points at");
+bChg.addEventListener("click", function () { if (!menu.hidden) closeMenu(); else { var ap = aimPoint(); changeAt(ap[0], ap[1]); } }); pad.appendChild(bChg);
 document.querySelector(".stage").appendChild(pad);
+var bSnd = document.createElement("button"); bSnd.type = "button"; bSnd.className = bWalk.className; bSnd.hidden = true; bWalk.parentNode.insertBefore(bSnd, bWalk.nextSibling);
+bSnd.addEventListener("click", function () { soundOn = !soundOn; try { localStorage.setItem("walkSound", soundOn ? "1" : "0"); } catch (e) {} if (soundOn) { audio(); footstep(); } toolbarState(); bSnd.blur(); });
 var look = null, cv = renderer.domElement;
 cv.addEventListener("pointerdown", function (e) { if (!walking || e.pointerType === "mouse") return; look = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} });
 cv.addEventListener("pointermove", function (e) {
@@ -447,6 +528,12 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
   });
 });
 if (location.hash === "#walk") startWalk();
+try { var qw = (walk0 || "").split(",").map(Number); if (qw.length === 4 && qw.every(isFinite)) { startWalk(); var fw = freeSpot(qw[0], qw[1]); camera.position.x = fw[0]; camera.position.z = fw[1]; yaw = qw[2]; pitch = Math.max(-1.3, Math.min(1.3, qw[3])); syncUrl(); } } catch (e) {}
+var wm = /walkat([-\d.,]+)/.exec(location.hash); if (wm) { var w4 = wm[1].split(",").map(Number); startWalk(); camera.position.x = w4[0]; camera.position.z = w4[1]; yaw = w4[2] || 0; pitch = w4[3] || 0;   // for testing: #walkatX,Z,yaw,pitch and ;use to press the crosshair
+  if (/use/.test(location.hash)) setTimeout(function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }, 400);
+  if (/chg/.test(location.hash)) setTimeout(function () { var ap = aimPoint(); changeAt(ap[0], ap[1]); }, 400); 
+  var wh = /wheel([-\d.]+),([-\d.]+)/.exec(location.hash); if (wh) setTimeout(function () { wheelMove({ movementX: +wh[1] / 0.9, movementY: +wh[2] / 0.9 }); if (/wclick/.test(location.hash)) { wheelClick(); if (/wclick2/.test(location.hash)) { wheelMove({ movementX: +wh[1] / 0.9, movementY: +wh[2] / 0.9 }); } } }, 900);
+  if (/rmv/.test(location.hash)) setTimeout(function () { var rb = menu.querySelector('[data-act="remove"]'); if (rb) rb.click(); }, 900); }
 var cm = /cam([-\d.,]+)/.exec(location.hash); if (cm) { var cv6 = cm[1].split(",").map(Number); camera.position.set(cv6[0], cv6[1], cv6[2]); controls.target.set(cv6[3], cv6[4], cv6[5]); controls.update(); hideNear = false; draw(); }   // for testing: #cam3,2,2,0,1,2
 var tm = /tap([\d.]+),([\d.]+)/.exec(location.hash); if (tm) setTimeout(function () { var b = renderer.domElement.getBoundingClientRect(); tapAt(b.left + b.width * +tm[1], b.top + b.height * +tm[2], /hold/.test(location.hash)); var gm = /grp=(\w+)/.exec(location.hash); if (gm && menuCtx) { menuCtx.level = gm[1]; drawMenu(); } }, 2500);   // for testing: #tap0.3,0.6
 if (/doors/.test(location.hash)) { doorsOpen = true; toolbarState(); }
