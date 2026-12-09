@@ -124,7 +124,7 @@ function label(text, x, y, z) {
   var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.6, 0.675, 1); s.position.set(x, z, y); s.renderOrder = 10; return s;
 }
-function build() { applyTints();
+function build() { applyTints(); flying = []; held = null;
   clearWorld();
   if (ALL) {
     ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
@@ -194,7 +194,45 @@ var aim = document.createElement("div"); aim.id = "aim"; aim.hidden = true; aim.
 var aimDoor = null, aimT = 0, REACH = 3, infoHtml = "";
 var info = document.createElement("div"); info.id = "info"; info.hidden = true; document.querySelector(".stage").appendChild(info);
 function aimPoint() { var b = renderer.domElement.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; }
-function useAt(x, y) { var res = pickAt(x, y), d = res && res.dist <= REACH ? res.door : null; if (!d || !d.key) return false; doorState[d.key] = !(doorState[d.key] != null ? doorState[d.key] : d.t > 0.5); draw(); return true; }
+// ---------- small things: pick up, carry and throw ----------
+var DOWN = new THREE.Vector3(0, -1, 0), held = null, flying = [], pray = new THREE.Raycaster(), pv = new THREE.Vector3(), pn = new THREE.Vector3(), pq = new THREE.Vector3();
+function grab(me) {
+  world.updateMatrixWorld(true); world.attach(me); flying = flying.filter(function (f) { return f.me !== me; });
+  if (!me.geometry.boundingBox) me.geometry.computeBoundingBox(); var sz = me.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(me.scale), d = [sz.x, sz.y, sz.z].sort(function (p, q) { return p - q; });
+  me.userData.sz = sz; me.userData.r = Math.max(0.025, d[1] / 2); held = me; draw();
+}
+function throwHeld() {
+  var me = held; held = null; camera.getWorldDirection(pv); me.position.copy(camera.position).addScaledVector(pv, 0.2); me.position.y -= 0.08;   // leaves from just in front of the eyes, which is always clear space
+  flying.push({ me: me, v: pv.clone().multiplyScalar(6.5).add(new THREE.Vector3(0, 1.4, 0)), spin: 6 + Math.random() * 6, axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), t: 0 });
+}
+function solidHit(from, dir, far, self) {   // the first real surface along a path: not other loose things, not hidden or see-through helper surfaces
+  pray.set(from, dir); pray.far = far; pray.camera = camera; var hits = pray.intersectObjects(world.children, true);
+  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, ok = o !== self && o.isMesh && !o.userData.prop && hits[i].face && !(o.material && o.material.transparent && o.material.opacity < 0.05); for (var p = o; p && ok; p = p.parent) if (!p.visible) ok = false; if (ok) return hits[i]; }
+  return null;
+}
+function rest(f, y) {   // settle lying on its flattest side
+  var me = f.me, sz = me.userData.sz, thin = Math.min(sz.x, sz.y, sz.z), yaw0 = Math.random() * 6.28;
+  me.rotation.set(sz.z === thin ? Math.PI / 2 : 0, yaw0, sz.x === thin ? Math.PI / 2 : 0, "YXZ"); me.position.y = y + thin / 2; f.done = true;
+}
+function stepProps(dt) {
+  if (held) { camera.getWorldDirection(pv); pq.set(-pv.z, 0, pv.x).normalize(); held.position.copy(camera.position).addScaledVector(pv, 0.5).addScaledVector(pq, 0.22); held.position.y -= 0.2; held.quaternion.copy(camera.quaternion);
+    if (walking && avatar && arms.length) {   // the right arm reaches out and the thing sits in that hand
+      var sh = arms[1].g; avatar.updateMatrixWorld(true); pn.copy(held.position); avatar.worldToLocal(pn); pn.sub(sh.position).normalize(); sh.quaternion.setFromUnitVectors(DOWN, pn);
+      sh.updateMatrixWorld(true); held.position.set(0, -0.63, 0); sh.localToWorld(held.position); held.position.y += Math.min(0.08, held.userData.r * 0.6);
+    } if (!walking) { flying.push({ me: held, v: new THREE.Vector3(), spin: 0, axis: new THREE.Vector3(1, 0, 0), t: 0 }); held = null; } }
+  flying.forEach(function (f) {
+    var me = f.me, r = me.userData.r; f.t += dt; f.v.y -= 9.8 * dt; var sp = f.v.length(), step = sp * dt;
+    if (f.t > 8 || me.position.y < -0.5) { me.position.y = Math.max(me.position.y, 0); rest(f, me.position.y < 0.02 ? 0 : me.position.y - r); return; }
+    var hit = sp > 1e-4 ? solidHit(me.position, pv.copy(f.v).divideScalar(sp), step + r, me) : null;
+    if (hit) { pn.copy(hit.face.normal).transformDirection(hit.object.matrixWorld); if (pn.dot(f.v) > 0) pn.negate();
+      var vn = f.v.dot(pn); f.v.addScaledVector(pn, -1.35 * vn).multiplyScalar(0.8); f.spin *= 0.5; me.position.copy(hit.point).addScaledVector(pn, r);
+      if (-vn > 1.2) footstep(); f.hits = (f.hits || 0) + 1; if (f.hits > 40) { rest(f, me.position.y - r); return; }   // wedged somewhere: stop there
+      if (pn.y > 0.7 && f.v.length() < 0.9) rest(f, hit.point.y); }
+    else { me.position.addScaledVector(f.v, dt); me.rotateOnAxis(f.axis, f.spin * dt); }
+  });
+  flying = flying.filter(function (f) { return !f.done; }); return !!held || flying.length > 0;
+}
+function useAt(x, y) { if (held) { throwHeld(); return true; } var res = pickAt(x, y); if (res && res.prop && res.dist <= REACH) { grab(res.prop); return true; } var d = res && res.dist <= REACH ? res.door : null; if ((!d || !d.key) && walking && !sitting && canSit(res)) { sitOn(res); return true; } if (!d || !d.key) return false; doorState[d.key] = !(doorState[d.key] != null ? doorState[d.key] : d.t > 0.5); draw(); return true; }
 function changeAt(x, y) {   // walk mode: open the options of the piece, wall or floor you are looking at
   var res = pickAt(x, y); if (!res || !res.room || res.dist > REACH + 2) return false; var it = res.item || res.owner, st = document.querySelector(".stage").getBoundingClientRect();
   wheelOn = !!document.pointerLockElement || /wheel/.test(location.hash); wheel.x = wheel.y = 0;   // with the mouse captured the menu works as a wheel: no cursor, push the mouse towards a choice
@@ -220,22 +258,71 @@ function updateAim(now) {
   if (now - aimT < 110) return; aimT = now; var p = aimPoint(), st = document.querySelector(".stage").getBoundingClientRect(), res = pickAt(p[0], p[1]);
   aimDoor = res && res.door && res.dist <= REACH && res.door.key ? res.door : null; aim.style.left = (p[0] - st.left) + "px"; aim.style.top = (p[1] - st.top) + "px";
   var aimItem = res && res.room && res.dist <= REACH + 2 && (res.item || res.owner) ? 1 : 0, ku = TOUCH ? "\u25CF" : "E", kc = TOUCH ? "\u270E" : "F";
-  var ai = aimItem ? (res.item || res.owner) : null, keysTxt = aimDoor && aimItem ? ku + " open \u00B7 " + kc + " change" : aimDoor ? ku + " open" : aimItem ? kc + " change" : "";
-  aim.classList.toggle("on", !!aimDoor); aim.lastChild.textContent = menu.hidden ? keysTxt : "";
+  var canGrab = !held && res && res.prop && res.dist <= REACH, ai = aimItem ? (res.item || res.owner) : null, sitOk = !held && !canGrab && !aimDoor && !sitting && canSit(res), keysTxt = held ? ku + " throw" : canGrab ? ku + " pick up" : sitOk ? ku + " sit \u00B7 " + kc + " change" : aimDoor && aimItem ? ku + " open \u00B7 " + kc + " change" : aimDoor ? ku + " open" : aimItem ? kc + " change" : "";
+  if (sitting && !keysTxt) keysTxt = TOUCH ? "\u25B2 to stand up" : "W to stand up";
+  aim.classList.toggle("on", !!aimDoor || !!canGrab || sitOk); aim.lastChild.textContent = menu.hidden ? keysTxt : "";
   var show = menu.hidden && ai && ai.n, tbr = tb.getBoundingClientRect();   // what you are looking at goes in a corner card under the toolbar, away from the crosshair
   info.hidden = !show; info.style.top = (tbr.bottom - st.top + 8) + "px";
   if (show) { var html = (ai && ai.n ? "<b>" + esc(ai.n) + "</b>" + (ai.s ? "<span>" + esc(ai.s + (/inch|Ø/.test(ai.s) ? "" : " cm")) + "</span>" : "") + (ai.k ? "<small>" + esc(ai.k) + "</small>" : "") : ""); if (html !== infoHtml) { infoHtml = html; info.innerHTML = html; } }
 }
+// ---------- walk mode: your own body (seen when you look down) and sitting ----------
+var avatar = null, legs = [], arms = [], gait = 0, gaitAmt = 0, sitting = null, CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+function makeAvatar() {
+  function m(c, r) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: r || 0.8 }); }
+  function bx(g, w, h, d, x, y, z, mm) { var me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; }
+  function put(g, geo, x, y, z, mm, sc) { var me = new THREE.Mesh(geo, mm); me.position.set(x, y, z); if (sc) me.scale.set(sc[0], sc[1], sc[2]); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; }
+  function cap(g, r, len, x, y, z, mm, sc) { return put(g, new THREE.CapsuleGeometry(r, len, 8, 20), x, y, z, mm, sc); }   // rounded limb, along its length
+  function sph(g, r, x, y, z, mm, sc) { return put(g, new THREE.SphereGeometry(r, 24, 16), x, y, z, mm, sc); }
+  var shirt = m("#4f6d7a", 0.9), trouser = m("#2e3440", 0.9), shoe = m("#f1efe9", 0.6), sole = m("#2a2b2e", 0.7), skin = m("#d9b08c", 0.65);
+  avatar = new THREE.Group(); avatar.visible = false; scene.add(avatar);
+  cap(avatar, 0.15, 0.24, 0, 1.17, 0.12, shirt, [1.2, 1, 0.72]); sph(avatar, 0.17, 0, 0.92, 0.12, trouser, [1.08, 0.75, 0.7]);   // chest and hips
+  cap(avatar, 0.05, 0.05, 0, 1.47, 0.1, skin); sph(avatar, 0.105, 0, 1.6, 0.07, skin, [0.9, 1.1, 1]);   // neck and head: you look out from inside it, it only shows in your shadow
+  [-1, 1].forEach(function (sd) {
+    var hip = new THREE.Group(); hip.position.set(sd * 0.095, 0.86, 0.1); avatar.add(hip); cap(hip, 0.078, 0.3, 0, -0.21, 0, trouser);
+    var knee = new THREE.Group(); knee.position.set(0, -0.44, 0); hip.add(knee); sph(knee, 0.07, 0, 0, 0, trouser); cap(knee, 0.058, 0.27, 0, -0.19, 0, trouser, [1, 1, 1.1]);
+    var sh1 = cap(knee, 0.05, 0.15, 0, -0.375, -0.06, shoe, [0.95, 1, 0.8]); sh1.rotation.x = Math.PI / 2; sh1.scale.set(0.95, 1, 0.75);
+    put(knee, new THREE.BoxGeometry(0.094, 0.018, 0.24), 0, -0.412, -0.06, sole);
+    legs.push({ hip: hip, knee: knee, sd: sd });
+    var sh = new THREE.Group(); sh.position.set(sd * 0.225, 1.38, 0.12); avatar.add(sh); sph(sh, 0.062, 0, 0, 0, shirt); cap(sh, 0.05, 0.17, 0, -0.14, 0, shirt);
+    cap(sh, 0.038, 0.22, 0, -0.42, 0, skin, [1, 1, 0.9]); sph(sh, 0.043, 0, -0.285, 0, skin);   // forearm and elbow
+    sph(sh, 0.05, 0, -0.6, 0, skin, [0.55, 1, 0.95]);   // palm
+    for (var fi = 0; fi < 4; fi++) cap(sh, 0.0095, 0.045, 0, -0.665, -0.033 + fi * 0.022, skin);   // fingers
+    var th = cap(sh, 0.011, 0.035, -sd * 0.012, -0.61, -0.055, skin); th.rotation.x = 0.7;   // thumb
+    arms.push({ g: sh, sd: sd });
+  });
+}
+function poseAvatar(dt, moved) {
+  if (!avatar) makeAvatar(); avatar.visible = walking; if (!walking) return;
+  gait += moved * 4.6; gaitAmt += ((moved > 1e-4 ? 1 : 0) - gaitAmt) * Math.min(1, dt * 9);
+  avatar.position.set(camera.position.x, sitting ? sitting.eye - 1.6 + 0.02 : 0, camera.position.z); avatar.rotation.y = sitting ? sitting.yaw : yaw;   // seated, the body stays aligned with the seat while the head looks around
+  legs.forEach(function (l) { var ph = gait + (l.sd > 0 ? Math.PI : 0), sw = Math.sin(ph) * 0.55 * gaitAmt;
+    if (sitting) { l.hip.rotation.x = 1.5; l.knee.rotation.x = -1.5; } else { l.hip.rotation.x = sw; l.knee.rotation.x = -Math.max(0, Math.sin(ph - 1.9)) * 0.8 * gaitAmt; } });
+  arms.forEach(function (ar) { if (held && ar.sd > 0) return; ar.g.rotation.set(0, 0, 0); ar.g.rotation.x = sitting ? 0.5 : -Math.sin(gait + (ar.sd > 0 ? Math.PI : 0)) * 0.4 * gaitAmt; });
+}
+function sitOn(res) {   // sit where you aimed on a chair, sofa or bed; moving stands you up again where you were
+  var it = res.item, bb = new THREE.Box3().setFromObject(res.obj), mx = Math.min(0.3, (bb.max.x - bb.min.x) / 2 - 0.02), mz = Math.min(0.3, (bb.max.z - bb.min.z) / 2 - 0.02);
+  var px = Math.max(bb.min.x + mx, Math.min(bb.max.x - mx, res.point.x)), pz = Math.max(bb.min.z + mz, Math.min(bb.max.z - mz, res.point.z));
+  var seat = it.c === "sleep" ? 0.5 : /stool/i.test(it.n) ? 0.68 : 0.45, fc = res.obj.userData.face, ny = fc ? { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 }[fc] : yaw + Math.PI;   // face the way the seat faces; a bed or curved sofa: away from it, towards where you stood
+  if (bb.max.x - bb.min.x < 0.9 && bb.max.z - bb.min.z < 0.9) { px = (bb.min.x + bb.max.x) / 2; pz = (bb.min.z + bb.max.z) / 2; }   // a single chair: sit in its middle
+  sitting = { back: [camera.position.x, camera.position.z], eye: seat + 0.7, yaw: ny }; camera.position.x = px; camera.position.z = pz; yaw = ny; pitch = 0; keys = {};
+}
+function standUp() { var p = freeSpot(sitting.back[0], sitting.back[1]); camera.position.x = p[0]; camera.position.z = p[1]; sitting = null; }
+function canSit(res) { return !!(res && res.item && res.obj && res.dist <= REACH && (res.item.c === "seat" || res.item.c === "sleep")); }
 function stepWalk(dt) {
+  if (sitting) { var tu = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += tu * dt * 1.9;
+    if (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown || keys.KeyA || keys.KeyD) standUp();
+    else { camera.position.y = sitting.eye; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0); poseAvatar(dt, 0); return; } }
+  var moved = 0;
   var turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += turn * dt * 1.9;
   var f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
   if (f || s) {
     var sp = (keys.ShiftLeft || keys.ShiftRight ? 4.0 : 2.0) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     var dx = (fx * f - fz * s) * sp, dz = (fz * f + fx * s) * sp, x = camera.position.x, z = camera.position.z;
     var ox = x, oz = z; if (free(x + dx, z)) x += dx; if (free(x, z + dz)) z += dz; camera.position.x = x; camera.position.z = z;
-    strideLeft -= Math.hypot(x - ox, z - oz); if (strideLeft <= 0) { strideLeft = 0.68; footstep(); }
+    moved = Math.hypot(x - ox, z - oz); strideLeft -= moved; if (strideLeft <= 0) { strideLeft = 0.68; footstep(); }
   }
-  camera.position.y = 1.6; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0);
+  poseAvatar(dt, moved);
+  camera.position.y = 1.6 + (CALM ? 0 : Math.sin(gait * 2) * 0.016 * gaitAmt); camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0);
 }
 var tmpV = new THREE.Vector3();
 var doorState = {};   // doors opened or closed one by one, by tapping them
@@ -252,6 +339,7 @@ function loop(t) {
   var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
   if (walking) { stepWalk(dt); updateAim(t); dirty = true; if (t - walkUrlT > 800) { walkUrlT = t; var wk = [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(","); if (wk !== walkUrl) { walkUrl = wk; syncUrl(); } } }
   if (stepDoors(dt)) dirty = true;
+  if (stepProps(dt)) dirty = true;
   if (dirty) { dirty = false; updateHidden(); renderer.render(scene, camera); }
   requestAnimationFrame(loop);
 }
@@ -265,7 +353,7 @@ function startWalk() {
   camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix(); toolbarState(); draw(); syncUrl();
 }
 function stopWalk() {
-  walking = false; controls.enabled = true; aim.hidden = true; info.hidden = true; if (document.pointerLockElement) document.exitPointerLock();
+  walking = false; sitting = null; if (avatar) avatar.visible = false; controls.enabled = true; aim.hidden = true; info.hidden = true; if (document.pointerLockElement) document.exitPointerLock();
   camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); setView("3d"); syncUrl();
 }
 window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
@@ -363,10 +451,10 @@ var menuCtx = null;
 function pickAt(x, y) {
   var b = renderer.domElement.getBoundingClientRect(); mouse.set((x - b.left) / b.width * 2 - 1, -(y - b.top) / b.height * 2 + 1); updateHidden(); camera.updateMatrixWorld(); world.updateMatrixWorld(true); ray.setFromCamera(mouse, camera);
   var hits = ray.intersectObjects(world.children, true), first = null;
-  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null, dist: hits[i].distance };
+  for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null, dist: hits[i].distance, prop: hits[i].object.userData.prop ? hits[i].object : null, point: hits[i].point.clone(), obj: null };
     for (p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) continue;
     for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; else if (p.userData.wall) res.wall = true; else if (p.userData.floor) res.floor = true; }
-      if (!res.owner && p.userData && p.userData.item) res.owner = p.userData.item;   // the piece a door or drawer belongs to
+      if (!res.owner && p.userData && p.userData.item) { res.owner = p.userData.item; res.obj = p; }   // the piece a door or drawer belongs to
       built.forEach(function (q) { if (q.group === p) res.room = q.room; }); }
     if (res.door && first) return res;   // a window or door seen through clear glass (the shower screen) wins over the glass
     if (!first && res.item && o.material && o.material.transparent && o.material.opacity < 0.5) { first = res; continue; }
@@ -530,7 +618,11 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
 if (location.hash === "#walk") startWalk();
 try { var qw = (walk0 || "").split(",").map(Number); if (qw.length === 4 && qw.every(isFinite)) { startWalk(); var fw = freeSpot(qw[0], qw[1]); camera.position.x = fw[0]; camera.position.z = fw[1]; yaw = qw[2]; pitch = Math.max(-1.3, Math.min(1.3, qw[3])); syncUrl(); } } catch (e) {}
 var wm = /walkat([-\d.,]+)/.exec(location.hash); if (wm) { var w4 = wm[1].split(",").map(Number); startWalk(); camera.position.x = w4[0]; camera.position.z = w4[1]; yaw = w4[2] || 0; pitch = w4[3] || 0;   // for testing: #walkatX,Z,yaw,pitch and ;use to press the crosshair
-  if (/use/.test(location.hash)) setTimeout(function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }, 400);
+  if (/use/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); }, 400);
+  if (/thr(?!2)/.test(location.hash)) setTimeout(function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }, 1500);
+  if (/nopad/.test(location.hash)) { var np = document.querySelector('.dpad'); if (np) np.style.display = 'none'; }
+  if (/grab/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); }, 2300);
+  if (/thr2/.test(location.hash)) setTimeout(function () { yaw += Math.PI; stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); for (var si = 0; si < 900 && flying.length; si++) stepProps(0.016); }, 3600);
   if (/chg/.test(location.hash)) setTimeout(function () { var ap = aimPoint(); changeAt(ap[0], ap[1]); }, 400); 
   var wh = /wheel([-\d.]+),([-\d.]+)/.exec(location.hash); if (wh) setTimeout(function () { wheelMove({ movementX: +wh[1] / 0.9, movementY: +wh[2] / 0.9 }); if (/wclick/.test(location.hash)) { wheelClick(); if (/wclick2/.test(location.hash)) { wheelMove({ movementX: +wh[1] / 0.9, movementY: +wh[2] / 0.9 }); } } }, 900);
   if (/rmv/.test(location.hash)) setTimeout(function () { var rb = menu.querySelector('[data-act="remove"]'); if (rb) rb.click(); }, 900); }

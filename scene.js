@@ -80,12 +80,13 @@ function longx(r) { return (r[2] - r[0]) >= (r[3] - r[1]); }
 function sidesOf(f) { return (f === "N" || f === "S") ? ["W", "E"] : ["N", "S"]; }
 function push(r, f, e) { var v = { N: [0, -e, 0, -e], S: [0, e, 0, e], W: [-e, 0, -e, 0], E: [e, 0, e, 0] }[f]; return [r[0] + v[0], r[1] + v[1], r[2] + v[2], r[3] + v[3]]; }
 
+function prop(me) { me.userData.prop = 1; return me; }   // a small loose thing that can be picked up and thrown in walk mode
 function books(r, z, fill) {
   var lx = longx(r), L = lx ? r[2] - r[0] : r[3] - r[1], p = 0.03;
   while (p < L * fill) {
     var w = uni(0.03, 0.06), h = uni(0.19, 0.27), m = mat(pick(BOOKS), 0.7);
     if (rng() < 0.12) { p += uni(0.05, 0.15); continue; }
-    if (lx) box(r[0] + p, r[1] + 0.03, r[0] + p + w, r[3] - 0.03, z, z + h, m); else box(r[0] + 0.03, r[1] + p, r[2] - 0.03, r[1] + p + w, z, z + h, m);
+    if (lx) prop(box(r[0] + p, r[1] + 0.03, r[0] + p + w, r[3] - 0.03, z, z + h, m)); else prop(box(r[0] + 0.03, r[1] + p, r[2] - 0.03, r[1] + p + w, z, z + h, m));
     p += w + 0.004;
   }
 }
@@ -293,7 +294,7 @@ P.vitrine = function (it) {   // glass display cabinet: cream frame, glass doors
     box(-W / 2 + 0.12, -k + 0.06, W / 2 - 0.12, k - 0.06, H - 0.08, H - 0.07, lamp).castShadow = false;
     var china = [mat("#f4f1ea", 0.3), mat("#d9c07a", 0.3, 0.7), mat("#dfeef2", 0.1)], n = 4, step = (H - 0.1 - zd) / n;
     for (var i = 0; i < n; i++) { var z = zd + i * step; if (i) { var sh = box(-W / 2 + 0.09, -k + 0.03, W / 2 - 0.09, k - 0.03, z - 0.008, z, GLASS()); sh.castShadow = false; }
-      for (var x = -W / 2 + 0.2; x < W / 2 - 0.15; x += 0.16 + r2() * 0.1) { var m = china[Math.floor(r2() * 3)], hh = 0.06 + r2() * 0.14, rr = 0.03 + r2() * 0.035; cyl(x, (r2() - 0.5) * 0.12, rr, rr, z, z + hh, m); if (r2() < 0.35) sphere(x, 0, z + hh + rr * 0.6, rr * 0.8, m); } }
+      for (var x = -W / 2 + 0.2; x < W / 2 - 0.15; x += 0.16 + r2() * 0.1) { var m = china[Math.floor(r2() * 3)], hh = 0.06 + r2() * 0.14, rr = 0.03 + r2() * 0.035; prop(cyl(x, (r2() - 0.5) * 0.12, rr, rr, z, z + hh, m)); if (r2() < 0.35) prop(sphere(x, 0, z + hh + rr * 0.6, rr * 0.8, m)); } }
   });
 };
 P.shoecab = function (it) {   // slim cabinet with tilting drawers, on legs, wooden top with a vase and a frame
@@ -903,7 +904,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     if (sh) { var sgn = sh === 1 ? -1 : 1, fx = face(sgn), same = lt === 3 || lt === 4 || (lt === 1 && sgn < 0) || (lt === 2 && sgn > 0), wn = cm("#6b4630", 0.5);   // walnut shelves; only the low ones when the light is on the same face
       (same || f.colshelfn ? [0.45, 0.88] : [0.45, 0.9, 1.35, 1.8]).forEach(function (z, k) { var xa = Math.min(fx, fx + sgn * 0.18), xb = Math.max(fx, fx + sgn * 0.18);
         box(xa, y0 + 0.04, xb, y1 - 0.04, z, z + 0.03, wn, 0.004);
-        if (k % 2) { cyl((xa + xb) / 2, y0 + 0.2, 0.045, 0.045, z + 0.03, z + 0.17, cm("#d9d2c4", 0.7)); cyl((xa + xb) / 2, y1 - 0.22, 0.06, 0.06, z + 0.03, z + 0.09, cm("#8a8f8c", 0.6)); }
+        if (k % 2) { prop(cyl((xa + xb) / 2, y0 + 0.2, 0.045, 0.045, z + 0.03, z + 0.17, cm("#d9d2c4", 0.7))); prop(cyl((xa + xb) / 2, y1 - 0.22, 0.06, 0.06, z + 0.03, z + 0.09, cm("#8a8f8c", 0.6))); }
         else books([xa + 0.02, y0 + 0.07, xb - 0.02, y1 - 0.25], z + 0.03, 0.8); });
       if (shl) lamp(function (gm, wm) { (same || f.colshelfn ? [0.45, 0.88] : [0.45, 0.9, 1.35, 1.8]).forEach(function (z) {   // LED strip under each shelf, washing the column face below it
         var xo = fx + sgn * 0.15; box(Math.min(xo, xo + sgn * 0.012), y0 + 0.06, Math.max(xo, xo + sgn * 0.012), y1 - 0.06, z - 0.007, z, gm);
@@ -918,6 +919,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   var label = null;
   opt.items.forEach(function (it) {
     G = new THREE.Group(); if (it.n) label = it; G.userData.item = it.n ? it : label; root.add(G); room.buildItem(it);
+    if (it.c === "seat" && !(r.bow && /curved/i.test((it.n ? it : label || it).n || ""))) { try { G.userData.face = room.seatFace(it); } catch (e) {} }   // which way a seat faces, so someone sitting on it faces the same way
     var tn = (SK.itemTints || {})[r.id], lab = it.n ? it : label; if (tn && lab && tn[lab._id]) tintGroup(G, tn[lab._id]);
   });
   root.userData.walls = walls; root.userData.doors = doors.concat(room.openers || []); return root;
