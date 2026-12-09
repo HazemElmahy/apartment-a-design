@@ -232,6 +232,32 @@ P.local = function (it, f, fn) {
   G = new THREE.Group(); G.position.set((r[0] + r[2]) / 2, 0, (r[1] + r[3]) / 2); G.rotation.y = { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 }[f]; G0.add(G);
   fn(ew ? it.d : it.w, ew ? it.w : it.d); G = G0;
 };
+P.blobmirror = function (it) {   // tall floor mirror with an irregular rounded outline and a dark wooden frame
+  this.local(it, this.front(it), function (W, D) {
+    var k = D / 2, sx = W / 0.9, pts = [[-0.42, 0.12], [-0.1, 0], [0.3, 0.03], [0.44, 0.2], [0.4, 0.8], [0.42, 1.35], [0.25, 1.75], [-0.02, 1.9], [-0.25, 1.75], [-0.3, 1.35], [-0.22, 0.95], [-0.38, 0.5]];
+    function blob(f) { var c = new THREE.CatmullRomCurve3(pts.map(function (q) { return new THREE.Vector3(-q[0] * sx * f, 0.95 + (q[1] - 0.95) * (f < 1 ? f + 0.03 : 1), 0); }), true), sh = new THREE.Shape(); c.getPoints(90).forEach(function (v, i) { if (i) sh.lineTo(v.x, v.y); else sh.moveTo(v.x, v.y); }); return sh; }
+    var fr = new THREE.Mesh(new THREE.ExtrudeGeometry(blob(1), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 3 }), mat("#3a2418", 0.45)); fr.position.set(0, 0.012, k - 0.045); add(fr);
+    var gl = new THREE.Mesh(new THREE.ExtrudeGeometry(blob(0.9), { depth: 0.01, bevelEnabled: false }), MIRROR()); gl.position.set(0, 0.012, k - 0.064); add(gl);
+  });
+};
+P.vitrine = function (it) {   // glass display cabinet: cream frame, glass doors and shelves, two drawers, gold legs
+  var H = it.H || 2.0;
+  this.local(it, this.front(it), function (W, D) {
+    var k = D / 2, cr = mat("#efe8d8", 0.35), gold = mat("#c9a24a", 0.3, 0.9), z0 = 0.12, zd = 0.46, r2 = seeded(11);
+    [[-W / 2 + 0.07, -k + 0.07], [W / 2 - 0.07, -k + 0.07], [-W / 2 + 0.07, k - 0.06], [W / 2 - 0.07, k - 0.06], [0, -k + 0.07]].forEach(function (q) { cyl(q[0], q[1], 0.02, 0.02, 0, z0 + 0.01, gold); });
+    box(-W / 2, -k + 0.02, W / 2, k, z0, zd, cr, 0.02);                                      // drawer base
+    box(-W / 2, k - 0.03, W / 2, k, zd, H - 0.05, cr);                                        // back
+    box(-W / 2, -k, -W / 2 + 0.09, k, zd, H - 0.05, cr, 0.04); box(W / 2 - 0.09, -k, W / 2, k, zd, H - 0.05, cr, 0.04);   // rounded side posts
+    box(-W / 2 - 0.01, -k - 0.01, W / 2 + 0.01, k, H - 0.07, H, cr, 0.03);                    // top
+    [-1, 1].forEach(function (sg) { box(sg * 0.02, -k + 0.005, sg * (W / 2 - 0.03), -k + 0.03, z0 + 0.04, zd - 0.04, mat("#e6dece", 0.4), 0.006); box(sg * (W / 4) - 0.07, -k - 0.012, sg * (W / 4) + 0.07, -k + 0.006, 0.3, 0.315, DARK()); });
+    var gl = box(-W / 2 + 0.09, -k + 0.005, W / 2 - 0.09, -k + 0.015, zd, H - 0.07, GLASS()); gl.castShadow = false; box(-0.004, -k, 0.004, -k + 0.016, zd, H - 0.07, STEEL());
+    var lamp = special("lamp", function () { return new THREE.MeshStandardMaterial({ color: col("#fff1cf"), emissive: col("#ffe2a0"), emissiveIntensity: 0.9, roughness: 0.6 }); });
+    box(-W / 2 + 0.12, -k + 0.06, W / 2 - 0.12, k - 0.06, H - 0.08, H - 0.07, lamp).castShadow = false;
+    var china = [mat("#f4f1ea", 0.3), mat("#d9c07a", 0.3, 0.7), mat("#dfeef2", 0.1)], n = 4, step = (H - 0.1 - zd) / n;
+    for (var i = 0; i < n; i++) { var z = zd + i * step; if (i) { var sh = box(-W / 2 + 0.09, -k + 0.03, W / 2 - 0.09, k - 0.03, z - 0.008, z, GLASS()); sh.castShadow = false; }
+      for (var x = -W / 2 + 0.2; x < W / 2 - 0.15; x += 0.16 + r2() * 0.1) { var m = china[Math.floor(r2() * 3)], hh = 0.06 + r2() * 0.14, rr = 0.03 + r2() * 0.035; cyl(x, (r2() - 0.5) * 0.12, rr, rr, z, z + hh, m); if (r2() < 0.35) sphere(x, 0, z + hh + rr * 0.6, rr * 0.8, m); } }
+  });
+};
 P.shoecab = function (it) {   // slim cabinet with tilting drawers, on legs, wooden top with a vase and a frame
   var H = it.H || 1.2, n = it.tilt || 3;
   this.local(it, this.front(it), function (W, D) {
@@ -273,9 +299,32 @@ P.sbench = function (it) {   // storage bench: fluted wooden base, padded seat
     box(-W / 2 - 0.005, -k, W / 2 + 0.005, k, 0.36, 0.47, mat("#b9a98f", 0.95), 0.04);
   });
 };
+P.roundchair = function (it) {   // dining chair with a curved upholstered back on a slim wooden frame
+  var f = this.seatFace(it), wm = mat(it.wood || "#6b4630", 0.45), up = mat("#d9cfbf", 0.95);
+  this.local(it, f, function (W, D) {
+    var R = Math.min(W, D) / 2;
+    [[-1, -1], [1, -1]].forEach(function (q) { cyl(q[0] * (R - 0.07), q[1] * (R - 0.08), 0.016, 0.016, 0, 0.43, wm); });
+    [[-1, 1], [1, 1]].forEach(function (q) { cyl(q[0] * (R - 0.06), q[1] * (R - 0.09), 0.016, 0.016, 0, 0.7, wm); });
+    cyl(0, 0, R - 0.03, R - 0.04, 0.4, 0.43, wm); cyl(0, -0.01, R - 0.04, R - 0.05, 0.43, 0.49, up);
+    var span = 1.15, bev = 0.02, sh = new THREE.Shape(), a0 = -Math.PI / 2 - span, a1 = -Math.PI / 2 + span;
+    sh.absarc(0, 0, R - bev, a0, a1, false); sh.absarc(0, 0, R - 0.085, a1, a0, true); sh.closePath();
+    var g = new THREE.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 3, curveSegments: 20 }); g.rotateX(-Math.PI / 2);
+    var bk = new THREE.Mesh(g, up); bk.position.y = 0.62; add(bk);
+  });
+};
 P.bench = function (it) { var r = this.rect(it), q = inset(r, 0.04); if (/shoe/i.test(it.n)) rbox(q, 0.1, 0.125, WOOD_D()); rbox(r, 0.3, 0.45, FABRIC2(), 0.03); [q[0], q[2] - 0.04].forEach(function (lx) { [q[1], q[3] - 0.04].forEach(function (ly) { box(lx, ly, lx + 0.04, ly + 0.04, 0, 0.3, WOOD_D()); }); }); };
 P.table = function (it, h, m) {
   var r = this.rect(it), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2; m = m || WOOD();
+  if (it.oval) {   // rounded-end top on four tapered legs, with a vase
+    var wm = mat(it.wood || "#c9a57a", 0.45), w = it.w, d = it.d, rad = Math.min(w, d) * (it.oval === 2 ? 0.5 : 0.4) - 0.001, sh = new THREE.Shape(), a = w / 2, b = d / 2;
+    sh.moveTo(-a + rad, -b); sh.lineTo(a - rad, -b); sh.absarc(a - rad, -b + rad, rad, -Math.PI / 2, 0, false); sh.lineTo(a, b - rad); sh.absarc(a - rad, b - rad, rad, 0, Math.PI / 2, false);
+    sh.lineTo(-a + rad, b); sh.absarc(-a + rad, b - rad, rad, Math.PI / 2, Math.PI, false); sh.lineTo(-a, -b + rad); sh.absarc(-a + rad, -b + rad, rad, Math.PI, Math.PI * 1.5, false);
+    var tg = new THREE.ExtrudeGeometry(sh, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2, curveSegments: 20 }); tg.rotateX(-Math.PI / 2);
+    var top = new THREE.Mesh(tg, wm); top.position.set(cx, h - 0.03, cy); add(top);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { var lg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.017, h - 0.04, 14), wm); lg.position.set(cx + q[0] * (a - 0.2), (h - 0.04) / 2, cy + q[1] * (b - 0.3)); add(lg); });
+    cyl(cx, cy, 0.05, 0.05, h, h + 0.17, mat("#e6dfd0", 0.6)); [[0, 0, 0.27, 0.05], [-0.05, 0.02, 0.33, 0.045], [0.05, -0.02, 0.35, 0.045]].forEach(function (q) { sphere(cx + q[0], cy + q[1], h + q[2], q[3], mat("#5f7a4f", 0.85)); });
+    return;
+  }
   if (it.r) { cyl(cx, cy, it.w / 2, it.d / 2, h - 0.04, h, m); cyl(cx, cy, 0.05, 0.05, 0.02, h - 0.04, WOOD_D()); cyl(cx, cy, Math.min(0.3, it.w * 0.3), Math.min(0.3, it.d * 0.3), 0, 0.02, WOOD_D()); return; }
   rbox(r, h - 0.04, h, m); var q = inset(r, 0.05);
   [q[0], q[2] - 0.05].forEach(function (lx) { [q[1], q[3] - 0.05].forEach(function (ly) { box(lx, ly, lx + 0.05, ly + 0.05, 0, h - 0.04, WOOD_D()); }); });
@@ -346,7 +395,7 @@ P.tub = function (it) {
 };
 P.wallshelf = function (it) { var r = this.rect(it); rbox(r, 1.42, 1.45, WOOD()); books(inset(r, 0.02), 1.45, 0.6); };
 
-var KEYS = [["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
+var KEYS = [["organic mirror", "blobmirror"], ["display cabinet", "vitrine"], ["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
   ["desk chair", "deskchair"], ["dining chairs", "chair"], ["stool", "stool"], ["desk", "desk"], ["sofa", "sofa"], ["armchair", "armchair"], ["bench", "bench"], ["dressing", "dressing"],
   ["coffee table", "coffee"], ["side table", "side"], ["dining table", "dining"], ["tv shelf", "cabinet"], ["sideboard", "cabinet"], ["cabinet", "cabinet"], ["console", "cabinet"], ["plant", "plant"],
   ["washing machine", "wm"], ["worktop", "worktop"], ["breakfast bar", "bar"], ["sink", "sink"], ["cooker", "cooker"], ["fridge", "fridge"], ["chest", "chest"], ["freezer", "freezer"],
@@ -365,8 +414,8 @@ P.buildItem = function (it0) {
     case "rug": var rm = mat(pick(["#b9a98c", "#9aa7a0", "#c2b2a0"]), 1), rg = it.r ? cyl((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w / 2, it.d / 2, 0.002, 0.014, rm) : rbox(r, 0.002, 0.014, rm); rg.castShadow = false; break;
     case "bed": this.bed(it); break; case "nightstand": this.nightstand(it); break; case "wardrobe": this.wardrobe(it); break;
     case "shelving": this.shelving(it); break; case "cabinet": this.cabinet(it); break; case "desk": this.desk(it); break;
-    case "chair": case "deskchair": case "stool": this.chair(it, k); break;
-    case "curvedsofa": if (this.r.bow) this.curvedsofa(it); else this.sofa(it, false); break; case "sofa": this.sofa(it, false); break; case "armchair": if (it.round) this.tubchair(it); else if (it.slim) this.accent(it); else this.sofa(it, true); break; case "bench": this.bench(it); break; case "shoecab": this.shoecab(it); break; case "hooks": this.hooks(it); break; case "ovalmirror": this.ovalmirror(it); break; case "sbench": this.sbench(it); break;
+    case "chair": case "deskchair": case "stool": if (it.rb && k === "chair") this.roundchair(it); else this.chair(it, k); break;
+    case "curvedsofa": if (this.r.bow) this.curvedsofa(it); else this.sofa(it, false); break; case "sofa": this.sofa(it, false); break; case "armchair": if (it.round) this.tubchair(it); else if (it.slim) this.accent(it); else this.sofa(it, true); break; case "bench": this.bench(it); break; case "blobmirror": this.blobmirror(it); break; case "vitrine": this.vitrine(it); break; case "shoecab": this.shoecab(it); break; case "hooks": this.hooks(it); break; case "ovalmirror": this.ovalmirror(it); break; case "sbench": this.sbench(it); break;
     case "coffee": this.table(it, 0.4); break; case "side": this.table(it, 0.5); if (/plant/i.test(it.n)) this.plantAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, 0.15, 0.5); break; case "dining": this.table(it, 0.75); break;
     case "dressing": this.dressing(it); break; case "tv": this.tv(it); break; case "mirror": this.mirror(it); break; case "wallshelf": this.wallshelf(it); break;
     case "plant": this.plantAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w * 0.4); break;
