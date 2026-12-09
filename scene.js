@@ -13,7 +13,7 @@ function mat(hex, rough, metal) {
   return cache[k];
 }
 function special(key, make) { if (!cache[key]) cache[key] = make(); return cache[key]; }
-var WALL = function () { return special("wall", function () { return new THREE.MeshStandardMaterial({ color: col("#f1ede4"), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+var WALL = function (c) { c = c || "#f1ede4"; return special("wall" + c, function () { return new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var COLM = function () { return special("colm", function () { return new THREE.MeshStandardMaterial({ color: col("#d9d3c6"), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var WGLASS = function () { return special("wglass", function () { return new THREE.MeshStandardMaterial({ color: col("#bfe3f2"), roughness: 0.05, transparent: true, opacity: 0.35, clippingPlanes: [SK.clip] }); }); };
 var GLASS = function () { return special("glass", function () { return new THREE.MeshStandardMaterial({ color: col("#dff1f7"), roughness: 0.05, transparent: true, opacity: 0.3 }); }); };
@@ -379,27 +379,98 @@ P.shower = function (it) {
   var w = t.indexOf("W") >= 0, cx = w ? r[0] + 0.08 : r[2] - 0.08, cy = t.indexOf("N") >= 0 ? r[1] + 0.08 : r[3] - 0.08;
   cyl(cx, cy, 0.012, 0.012, 0.9, 2.1, STEEL()); cyl(cx + (w ? 0.15 : -0.15), cy + 0.1, 0.11, 0.11, 2.08, 2.1, STEEL()); rbox(inset(r, 0.3), 0.05, 0.053, mat("#c9cdd0", 0.3));
 };
-P.toilet = function (it) {
-  var r = this.rect(it), back = OPP[this.front(it)]; rbox(sideRect(r, back, 0.18), 0.38, 0.82, WHITE(), 0.02);
-  var b = shrink(r, back, 0.16), cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, rx = (b[2] - b[0]) / 2, ry = (b[3] - b[1]) / 2;
-  cyl(cx, cy, rx * 0.8, ry * 0.8, 0, 0.38, WHITE()); cyl(cx, cy, rx, ry, 0.38, 0.42, WHITE());
+P.toilet = function (it) {   // simple close-coupled toilet: cistern on the wall, skirted D-shaped pan, soft-close lid
+  var r = this.rect(it), lw = (r[2] - r[0]) > (r[3] - r[1]), tw = this.touching(it).filter(function (x) { return (x === "E" || x === "W") === lw; }), f = it.f || (tw.length ? OPP[tw[0]] : this.front(it)), hz = f === "E" || f === "W", sg = (f === "E" || f === "S") ? 1 : -1;
+  var L = hz ? r[2] - r[0] : r[3] - r[1], Wd = hz ? r[3] - r[1] : r[2] - r[0], o = hz ? (sg > 0 ? r[0] : r[2]) : (sg > 0 ? r[1] : r[3]), mid = hz ? (r[1] + r[3]) / 2 : (r[0] + r[2]) / 2;
+  function R(u0, u1, k) { var a = o + sg * u0, b = o + sg * u1, lo = Math.min(a, b), hi = Math.max(a, b), h = Wd * k / 2; return hz ? [lo, mid - h, hi, mid + h] : [mid - h, lo, mid + h, hi]; }
+  function E(u, ru, k, z0, z1, m) { var c = o + sg * u, h = Wd * k / 2; if (hz) cyl(c, mid, ru, h, z0, z1, m); else cyl(mid, c, h, ru, z0, z1, m); }
+  var w = WHITE(), cd = it.wchung ? 0.12 : 0.17, ce = cd + (L - cd) * 0.52, ru = L - ce;
+  if (it.wchung) {   // wall-hung pan on a boxed-in frame that hides the cistern; flush plate on the frame
+    var fm = mat("#b7b9ba", 0.6), fk = 0.5 / Wd;
+    rbox(R(0, cd, fk), 0, 1.15, fm, 0.004); rbox(R(-0.002, cd + 0.002, fk), 0.575, 0.579, mat("#a3a5a6", 0.6)); rbox(R(cd, cd + 0.012, 0.24 / Wd), 0.93, 1.08, w, 0.004);
+    rbox(R(cd + 0.012, cd + 0.017, 0.045 / Wd).map(function (v, n) { return v + (((hz ? n % 2 === 1 : n % 2 === 0)) ? -0.045 : 0); }), 0.985, 1.03, STEEL()); rbox(R(cd + 0.012, cd + 0.017, 0.045 / Wd).map(function (v, n) { return v + (((hz ? n % 2 === 1 : n % 2 === 0)) ? 0.045 : 0); }), 0.985, 1.03, STEEL());
+    rbox(R(cd, ce, 0.8), 0.2, 0.39, w, 0.03); E(ce, ru * 0.94, 0.8, 0.2, 0.39, w); rbox(R(cd, ce, 0.6), 0.13, 0.22, w, 0.03); E(ce - 0.02, ru * 0.7, 0.6, 0.13, 0.22, w);   // pan, clear of the floor
+  } else {
+  rbox(R(0, cd, 0.92), 0.4, 0.8, w, 0.025); rbox(R(-0.004, cd + 0.008, 0.96), 0.8, 0.83, w, 0.01); E(cd / 2, 0.022, 0.11, 0.83, 0.838, STEEL());   // cistern, lid, flush button
+  rbox(R(0, ce, 0.74), 0, 0.39, w, 0.02); E(ce, ru * 0.92, 0.74, 0, 0.39, w);                       // skirted pan
+  }
+  rbox(R(cd, ce, 0.9), 0.39, 0.415, w, 0.008); E(ce, ru, 0.9, 0.39, 0.415, w);                      // seat
+  rbox(R(cd + 0.01, ce, 0.86), 0.415, 0.432, w, 0.006); E(ce, ru - 0.012, 0.86, 0.415, 0.432, w);   // lid
+  if (it.paper) {   // paper holder on the wall behind, beside the cistern: 1 = on the toilet's left (as you sit), 2 = on its right
+    var sd = (it.paper === 1 ? -1 : 1) * (hz ? sg : -sg), c = mid + sd * (Wd / 2 + (it.wchung ? 0.2 : 0.14)), st = STEEL();
+    var P2 = function (u0, u1, h) { var a = o + sg * u0, b = o + sg * u1, lo = Math.min(a, b), hi = Math.max(a, b); return hz ? [lo, c - h, hi, c + h] : [c - h, lo, c + h, hi]; };
+    rbox(P2(0, 0.012, 0.07), 0.69, 0.75, st); rbox(P2(0, 0.085, 0.006), 0.712, 0.724, st);
+    var roll = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.105, 28), mat("#fbfaf6", 0.95)), uc = o + sg * 0.078;
+    if (hz) { roll.rotation.x = Math.PI / 2; roll.position.set(uc, 0.7, c); } else { roll.rotation.z = Math.PI / 2; roll.position.set(c, 0.7, uc); } add(roll);
+  }
 };
-P.vanity = function (it) {
-  var r = this.rect(it), f = this.front(it), back = OPP[f], cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2; rbox(r, 0.3, 0.8, WOOD()); rbox(r, 0.8, 0.87, WHITE(), 0.01); seams(r, f, 0.32, 0.78, 2, DARK());
-  cyl(cx, cy, (r[2] - r[0]) * 0.33, (r[3] - r[1]) * 0.33, 0.87, 0.875, mat("#b9c2c6", 0.2)); var b = sideRect(r, back, 0.07); cyl((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0.014, 0.014, 0.87, 1.02, STEEL());
-  var mc = sideRect(r, back, 0.13); rbox(mc, 1.2, 1.9, WHITE()); rbox(push(sideRect(mc, f, 0.006), f, 0.007), 1.22, 1.88, MIRROR());
+P.vanity = function (it) {   // vstyle 1: wall-hung drawer unit with a countertop bowl and round mirror; otherwise a plain wall-hung basin, shelf and mirror
+  var style = it.vstyle || 0;
+  this.local(it, this.front(it), function (W, D) {
+    var B = D / 2, blk = mat("#1c1d1f", 0.4, 0.4), wh = WHITE(), bowl = mat("#dfe6e9", 0.15);
+    function bx(x0, x1, u0, u1, z0, z1, m, bv) { return box(x0, B - u1, x1, B - u0, z0, z1, m, bv); }
+    function round(rx, rz, zc, u, th, m) { var me = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, th, 48), m); me.scale.set(rx, 1, rz); me.rotation.x = Math.PI / 2; me.position.set(0, zc, B - u); add(me); }
+    if (style === 1) {
+      var gm = mat("#6b7076", 0.25), top = mat("#eceae5", 0.3), dp = D - 0.02, hw = W / 2;
+      bx(-hw + 0.01, hw - 0.01, 0, dp - 0.02, 0.42, 0.8, mat("#3c4045", 0.5));
+      bx(-hw, hw, 0.01, dp, 0.42, 0.604, gm, 0.006); bx(-hw, hw, 0.01, dp, 0.616, 0.8, gm, 0.006);            // two handle-less drawers
+      bx(-hw - 0.01, hw + 0.01, 0, D, 0.8, 0.83, top, 0.006);                                                 // stone top
+      var bw = Math.min(0.24, hw - 0.06), cx = -Math.min(0.08, hw - bw - 0.03), cu = D * 0.55;
+      cyl(cx, B - cu, bw, 0.16, 0.83, 0.95, wh); cyl(cx, B - cu, bw - 0.02, 0.14, 0.951, 0.954, bowl);        // countertop bowl
+      cyl(cx, B - 0.06, 0.016, 0.016, 0.83, 1.1, STEEL()); bx(cx - 0.014, cx + 0.014, 0.06, 0.2, 1.075, 1.1, STEEL());   // tall mixer
+      cyl(hw - 0.09, B - 0.12, 0.03, 0.03, 0.83, 0.92, mat("#b8924a", 0.3, 0.8));                             // brass cup
+      round(0.33, 0.33, 1.5, 0.012, 0.024, mat("#f6f1e4", 0.3)); round(0.3, 0.3, 1.5, 0.02, 0.03, MIRROR());  // round mirror with a light rim
+    } else {
+      var bw2 = Math.min(0.27, W / 2 - 0.02), bd = Math.min(0.42, D);
+      bx(-bw2, bw2, 0, bd, 0.68, 0.85, wh, 0.035); bx(-bw2 + 0.04, bw2 - 0.04, 0.09, bd - 0.04, 0.848, 0.853, bowl, 0.002);   // wall-hung basin
+      cyl(-0.02, B - 0.05, 0.016, 0.016, 0.85, 0.99, blk); bx(-0.032, -0.008, 0.05, 0.15, 0.965, 0.99, blk);                 // black tap
+      cyl(0.13, B - 0.05, 0.027, 0.027, 0.85, 0.96, wh); cyl(0.13, B - 0.05, 0.01, 0.01, 0.96, 1.0, blk);                    // soap
+      cyl(0, B - 0.13, 0.022, 0.022, 0.4, 0.68, blk); bx(-0.02, 0.02, 0, 0.13, 0.4, 0.44, blk);                              // trap
+      bx(-bw2 - 0.02, bw2 + 0.02, 0, 0.11, 1.12, 1.14, blk);                                                                // shelf
+      cyl(-0.18, B - 0.055, 0.03, 0.03, 1.14, 1.22, blk); cyl(-0.1, B - 0.055, 0.03, 0.03, 1.14, 1.21, mat("#c98a63", 0.7)); cyl(0.17, B - 0.055, 0.03, 0.03, 1.14, 1.23, wh);
+      bx(-0.2, 0.2, 0, 0.022, 1.27, 1.97, blk, 0.01); bx(-0.188, 0.188, 0.018, 0.026, 1.282, 1.958, MIRROR());              // framed mirror
+    }
+  });
+};
+P.towelrail = function (it) {   // wall-mounted double towel rail with a bath towel and a hand towel
+  this.local(it, this.front(it), function (W, D) {
+    var B = D / 2, st = STEEL(), hw = W / 2;
+    function rail(u, z) { var me = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, W, 12), st); me.rotation.z = Math.PI / 2; me.position.set(0, z, B - u); add(me);
+      [-hw + 0.02, hw - 0.02].forEach(function (x) { box(x - 0.008, B - u, x + 0.008, B, z - 0.008, z + 0.008, st); }); }
+    rail(0.08, 1.25); rail(0.05, 0.95);
+    var t1 = mat("#8fa6a0", 0.95), t2 = mat("#e9e4d8", 0.95);
+    box(-hw + 0.06, B - 0.096, -hw + 0.06 + W * 0.5, B - 0.084, 0.72, 1.262, t1, 0.005); box(-hw + 0.06, B - 0.078, -hw + 0.06 + W * 0.5, B - 0.066, 0.9, 1.262, t1, 0.005);
+    box(hw - 0.06 - W * 0.3, B - 0.066, hw - 0.06, B - 0.054, 0.68, 0.962, t2, 0.005); box(hw - 0.06 - W * 0.3, B - 0.048, hw - 0.06, B - 0.036, 0.78, 0.962, t2, 0.005);
+  });
 };
 P.tub = function (it) {
   var r = this.rect(it); rbox(r, 0, 0.14, WHITE()); "NSEW".split("").forEach(function (sd) { rbox(sideRect(r, sd, 0.07), 0.14, 0.56, WHITE(), 0.02); });
-  rbox(inset(r, 0.07), 0.14, 0.145, mat("#dfe9ec", 0.15)); cyl(r[0] + 0.035, (r[1] + r[3]) / 2, 0.014, 0.014, 0.56, 0.75, STEEL());
+  rbox(inset(r, 0.07), 0.14, 0.145, mat("#dfe9ec", 0.15)); if (!it.mix) { cyl(r[0] + 0.035, (r[1] + r[3]) / 2, 0.014, 0.014, 0.56, 0.75, STEEL()); return; }
+  // shower column on the chosen wall: mixer and filling spout low over the tub, riser, rain head and a hand shower
+  var m = it.mix, st = STEEL(), cy = (r[1] + r[3]) / 2, px = m === "W" ? r[0] + 0.03 : m === "E" ? r[2] - 0.03 : r[0] + 0.55, py = m === "N" ? r[1] + 0.03 : cy, dx = m === "W" ? 1 : m === "E" ? -1 : 0, dy = m === "N" ? 1 : 0;
+  function along(a, b, h) { return [Math.min(px + dx * a - dy * h, px + dx * b + dy * h), Math.min(py + dy * a - dx * h, py + dy * b + dx * h), Math.max(px + dx * a - dy * h, px + dx * b + dy * h), Math.max(py + dy * a - dx * h, py + dy * b + dx * h)]; }
+  rbox(along(-0.02, 0.04, 0.11), 0.78, 0.83, st, 0.01);                     // mixer bar with two knobs
+  cyl(px + dx * 0.01 - dy * 0.13, py + dy * 0.01 - dx * 0.13, 0.022, 0.022, 0.775, 0.835, st); cyl(px + dx * 0.01 + dy * 0.13, py + dy * 0.01 + dx * 0.13, 0.022, 0.022, 0.775, 0.835, st);
+  rbox(along(0.02, 0.2, 0.014), 0.76, 0.785, st); rbox(along(0.18, 0.2, 0.014), 0.72, 0.785, st);   // spout over the tub
+  cyl(px, py, 0.011, 0.011, 0.83, 2.1, st); rbox(along(0, 0.3, 0.009), 2.09, 2.108, st);               // riser and arm
+  cyl(px + dx * 0.3, py + dy * 0.3, 0.12, 0.12, 2.06, 2.08, st);                                         // rain head
+  cyl(px + dx * 0.05 + dy * 0.07, py + dy * 0.05 + dx * 0.07, 0.016, 0.016, 1.3, 1.5, st);              // hand shower in its holder
+};
+P.niche = function (it) {   // what sits in a wall recess (the recess itself is cut when the walls are built); top wall only for now
+  var n = it.niche, dp = n.depth || 0.1, x0 = it.x, x1 = it.x + it.w, z = n.z0;
+  rbox([x0, -dp - 0.002, x1, -dp + 0.004], n.z0, n.z1, mat("#d9d5cc", 0.8)); rbox([x0, -dp, x1, 0], n.z0 - 0.004, n.z0 + 0.004, mat("#e4e1da", 0.5));
+  var am = mat("#6b3f22", 0.3), wh = mat("#f2f0ea", 0.4), bx = x0 + 0.25;
+  [[0, am], [0.09, am], [0.2, wh]].forEach(function (q) { cyl(bx + q[0], -dp / 2, 0.03, 0.03, z, z + 0.13, q[1]); cyl(bx + q[0], -dp / 2, 0.01, 0.01, z + 0.13, z + 0.17, DARK()); });
+  rbox([bx + 0.32, -dp + 0.015, bx + 0.44, -0.015], z, z + 0.05, mat("#c9a35a", 0.9), 0.02);
+  cyl(x1 - 0.35, -dp / 2, 0.035, 0.035, z, z + 0.1, mat("#8a8f8c", 0.6)); cyl(x1 - 0.35, -dp / 2, 0.06, 0.05, z + 0.1, z + 0.19, mat("#5f8a4e", 0.9));
 };
 P.wallshelf = function (it) { var r = this.rect(it); rbox(r, 1.42, 1.45, WOOD()); books(inset(r, 0.02), 1.45, 0.6); };
 
-var KEYS = [["organic mirror", "blobmirror"], ["display cabinet", "vitrine"], ["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
+var KEYS = [["towel rail", "towelrail"], ["shower curtain", "railcurtain"], ["wall niche", "niche"], ["organic mirror", "blobmirror"], ["display cabinet", "vitrine"], ["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
   ["desk chair", "deskchair"], ["dining chairs", "chair"], ["stool", "stool"], ["desk", "desk"], ["sofa", "sofa"], ["armchair", "armchair"], ["bench", "bench"], ["dressing", "dressing"],
   ["coffee table", "coffee"], ["side table", "side"], ["dining table", "dining"], ["tv shelf", "cabinet"], ["sideboard", "cabinet"], ["cabinet", "cabinet"], ["console", "cabinet"], ["plant", "plant"],
   ["washing machine", "wm"], ["worktop", "worktop"], ["breakfast bar", "bar"], ["sink", "sink"], ["cooker", "cooker"], ["fridge", "fridge"], ["chest", "chest"], ["freezer", "freezer"],
-  ["bathtub", "tub"], ["shower", "shower"], ["toilet", "toilet"], ["vanity", "vanity"], ["bed", "bed"], ["chair", "chair"]];
+  ["bathtub", "tub"], ["shower", "shower"], ["toilet", "toilet"], ["vanity", "vanity"], ["basin", "vanity"], ["bed", "bed"], ["chair", "chair"]];
 P.kind = function (it) {
   if (it.c === "rug") return "rug"; var n = it.n.toLowerCase(); if (!n) return this.prev;
   for (var i = 0; i < KEYS.length; i++) if (n.indexOf(KEYS[i][0]) >= 0) return KEYS[i][1];
@@ -408,7 +479,7 @@ P.kind = function (it) {
 P.buildItem = function (it0) {
   var it = Object.assign({}, it0), k = this.kind(it), r = this.rect(it), s = it.s || "", nums = s.match(/\d+/g) || [];
   if (it.n) this.prevname = it.n.toLowerCase(); this.prev = k;
-  if (this.flags && (k === "sofa" || k === "armchair" || k === "curvedsofa")) Object.assign(it, this.flags);
+  if (this.flags && (k === "sofa" || k === "armchair" || k === "curvedsofa" || k === "vanity" || k === "toilet")) Object.assign(it, this.flags);
   if (s.split("×").length === 3 && !/^[62] ×/.test(s)) it.H = +nums[2] / 100;
   switch (k) {
     case "rug": var rm = mat(pick(["#b9a98c", "#9aa7a0", "#c2b2a0"]), 1), rg = it.r ? cyl((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w / 2, it.d / 2, 0.002, 0.014, rm) : rbox(r, 0.002, 0.014, rm); rg.castShadow = false; break;
@@ -421,7 +492,7 @@ P.buildItem = function (it0) {
     case "plant": this.plantAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w * 0.4); break;
     case "worktop": this.worktop(it); break; case "bar": this.bar(it); break; case "sink": this.sink(it); break; case "wm": this.wm(it); break; case "cooker": this.cooker(it); break;
     case "fridge": this.tall(it, 1.85, mat("#aeb4b8", 0.35, 0.8)); break; case "freezer": this.tall(it, 1.7, WHITE()); break; case "chest": this.chest(it); break;
-    case "shower": this.shower(it); break; case "toilet": this.toilet(it); break; case "vanity": this.vanity(it); break; case "tub": this.tub(it); break;
+    case "shower": this.shower(it); break; case "toilet": this.toilet(it); break; case "vanity": this.vanity(it); break; case "tub": this.tub(it); break; case "niche": this.niche(it); break; case "railcurtain": break; case "towelrail": this.towelrail(it); break;
     default: rbox(r, 0, 0.6, WOOD());
   }
 };
@@ -446,19 +517,38 @@ SK.floorMesh = function (pts, m) {   // pts in plan coordinates
   var g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); var me = new THREE.Mesh(g, m); me.receiveShadow = true; return me;
 };
 
-function windowZ(o) { var l = o.label || ""; return l.indexOf("high") >= 0 ? [1.8, 2.6] : l.indexOf("shaft") >= 0 ? [1.1, 1.95] : [1.3, 2.15]; }
+// frosted glass with a geometric fluted pattern (bathroom door and window): lets light through, not the view
+function frostTex() {
+  return special("frosttex", function () {
+    var c = document.createElement("canvas"); c.width = 256; c.height = 768; var x = c.getContext("2d");
+    x.fillStyle = "#e6ecee"; x.fillRect(0, 0, 256, 768);
+    var polys = [[[120, 0], [256, 0], [256, 250], [190, 330], [80, 200], [120, 110]], [[80, 200], [190, 330], [190, 470], [80, 560]], [[190, 470], [256, 420], [256, 768], [110, 768], [110, 540]], [[0, 470], [80, 470], [80, 560], [0, 560]]];
+    polys.forEach(function (pg, k) {
+      x.save(); x.beginPath(); pg.forEach(function (q, i) { if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath(); x.clip();
+      x.fillStyle = "#cbd6da"; x.fillRect(0, 0, 256, 768); x.strokeStyle = "rgba(255,255,255,.9)"; x.lineWidth = 2;
+      for (var i = 0; i < 768; i += 6) { x.beginPath(); if (k === 3) { x.moveTo(0, i); x.lineTo(256, i); } else { x.moveTo(i, 0); x.lineTo(i, 768); } x.stroke(); }
+      x.restore();
+      x.strokeStyle = "#98a5ab"; x.lineWidth = 4; x.beginPath(); pg.forEach(function (q, i) { if (i) x.lineTo(q[0], q[1]); else x.moveTo(q[0], q[1]); }); x.closePath(); x.stroke();
+    });
+    var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+  });
+}
+var FROST = function () { return special("frost", function () { return new THREE.MeshStandardMaterial({ map: frostTex(), roughness: 0.55, transparent: true, opacity: 0.93, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+var FROSTP = function () { return special("frostp", function () { return new THREE.MeshStandardMaterial({ color: col("#e3e9eb"), roughness: 0.55, transparent: true, opacity: 0.93, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+var ALU = function () { return special("alu", function () { return new THREE.MeshStandardMaterial({ color: col("#1c1d1f"), roughness: 0.45, metalness: 0.5, clippingPlanes: [SK.clip] }); }); };
+function windowZ(o) { var l = o.label || ""; if (o.z) return o.z; return l.indexOf("high") >= 0 ? [1.8, 2.6] : l.indexOf("shaft") >= 0 ? [1.1, 1.95] : [1.3, 2.15]; }
 
 /* Returns a THREE.Group with userData.walls = {N,S,E,W} (groups that can be hidden) */
 SK.buildRoom = function (r, optIndex, extra, flags) {
   var opt = r.options[optIndex]; if (extra) opt = Object.assign({}, opt, { items: extra });   // the page passes the full list of pieces to draw
-  var room = new Room(r, opt); room.flags = flags || null; var root = new THREE.Group(), W = r.W, D = r.D, bow = r.bow, bowpts = [];
+  var room = new Room(r, opt); room.flags = flags || null; var WCOL = (SK.wallColors || {})[r.id] || null; var root = new THREE.Group(), W = r.W, D = r.D, bow = r.bow, bowpts = [];
   rng = seeded(r.id.split("").reduce(function (a, c) { return a + c.charCodeAt(0); }, 0) * 7 + optIndex);
   var pts = [[-T, -T], [W + T, -T], [W + T, D + T]];
   if (bow) { for (var i = 0; i <= 12; i++) { var t = i / 12; bowpts.push([bow.to * (1 - t), D + 4 * bow.rise * t * (1 - t)]); }
     pts.push([bow.to, D + T]); bowpts.slice(1, -1).forEach(function (p) { pts.push([p[0], p[1] + T]); }); }
   pts.push([-T, D + T]);
   root.add(SK.floorMesh(pts, SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")));
-  var walls = {}, doors = [];
+  var walls = {}, doors = [], niches = (opt.items || []).filter(function (it) { return it.niche; }).map(function (it) { var n = it.niche, ns = n.wall === "N" || n.wall === "S"; return { wall: n.wall, a: ns ? it.x : it.y, b: ns ? it.x + it.w : it.y + it.d, z0: n.z0, z1: n.z1, depth: n.depth || 0.1 }; });
   function addDoor(sd, o) {
     var fr = { N: [[o.a, -T / 2], [o.b, -T / 2], [0, 1]], S: [[o.a, D + T / 2], [o.b, D + T / 2], [0, -1]], W: [[-T / 2, o.a], [-T / 2, o.b], [1, 0]], E: [[W + T / 2, o.a], [W + T / 2, o.b], [-1, 0]] }[sd];
     var h = o.hinge === "b" ? fr[1] : fr[0], e = o.hinge === "b" ? fr[0] : fr[1], w = o.b - o.a, inn = fr[2];
@@ -471,6 +561,12 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
       [[lw, bar, lw / 2, bar / 2], [lw, bar, lw / 2, 2.07 - bar / 2], [lw, bar, lw / 2, 0.95], [bar, 2.07, bar / 2, 1.035], [bar, 2.07, lw - bar / 2, 1.035]].forEach(function (q) {
         var m = new THREE.Mesh(new THREE.BoxGeometry(q[0], q[1], 0.05), fm); m.position.set(q[2] + 0.01, q[3], 0); m.castShadow = m.receiveShadow = true; piv.add(m); });
       var gl = new THREE.Mesh(new THREE.BoxGeometry(lw - bar, 2.07 - bar, 0.012), WGLASS()); gl.position.set(w / 2, 1.035, 0); piv.add(gl);
+    } else if (o.style === "alu") {   // slim black aluminium frame with one frosted, patterned pane
+      var aw = w - 0.02, ab = 0.035;
+      [[aw, ab, aw / 2, ab / 2], [aw, ab, aw / 2, 2.07 - ab / 2], [ab, 2.07, ab / 2, 1.035], [ab, 2.07, aw - ab / 2, 1.035]].forEach(function (q) {
+        var m = new THREE.Mesh(new THREE.BoxGeometry(q[0], q[1], 0.04), ALU()); m.position.set(q[2] + 0.01, q[3], 0); m.castShadow = m.receiveShadow = true; piv.add(m); });
+      var ag = new THREE.Mesh(new THREE.BoxGeometry(aw - ab, 2.07 - ab, 0.01), [FROSTP(), FROSTP(), FROSTP(), FROSTP(), FROST(), FROST()]); ag.position.set(w / 2, 1.035, 0); ag.castShadow = true; piv.add(ag);
+      hm = ALU();
     } else {
     var leaf = new THREE.Mesh(new THREE.BoxGeometry(w - 0.02, 2.07, 0.045), dm); leaf.position.set(w / 2, 1.035, 0); leaf.castShadow = leaf.receiveShadow = true; piv.add(leaf);
     }
@@ -481,34 +577,70 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     piv.userData.door = { base: base, delta: d * 0.96, t: 0, center: new THREE.Vector3((h[0] + e[0]) / 2, 1, (h[1] + e[1]) / 2) };
     G.add(piv); doors.push(piv);
   }
-  function addCurtain(sd, o) {   // two pleated panels on a rod across an open doorway; they gather to the sides when opened
+  function addSlider(sd, o, z) {   // frosted two-leaf sliding window in a slim black frame; tap to slide one leaf open. Optional extractor fan square above
     var fr = { N: [[o.a, -T / 2], [o.b, -T / 2], [0, 1]], S: [[o.a, D + T / 2], [o.b, D + T / 2], [0, -1]], W: [[-T / 2, o.a], [-T / 2, o.b], [1, 0]], E: [[W + T / 2, o.a], [W + T / 2, o.b], [-1, 0]] }[sd];
-    var a = fr[0], b = fr[1], inn = fr[2], w = o.b - o.a, off = T / 2 + 0.07, piv = new THREE.Group();
+    var a = fr[0], b = fr[1], inn = fr[2], w = o.b - o.a, h = z[1] - z[0], off = T / 2 - 0.08, piv = new THREE.Group(), fb = 0.03;
+    piv.position.set(a[0] + inn[0] * off, 0, a[1] + inn[1] * off); piv.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
+    function bar(g, x0, x1, y0, y1, dz, th) { var m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, th), ALU()); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, dz); m.castShadow = true; g.add(m); return m; }
+    bar(piv, 0, w, z[0], z[0] + fb, 0, 0.07); bar(piv, 0, w, z[1] - fb, z[1], 0, 0.07); bar(piv, 0, fb, z[0], z[1], 0, 0.07); bar(piv, w - fb, w, z[0], z[1], 0, 0.07);
+    var lw = (w - 2 * fb) / 2 + 0.015, sb = 0.025, leaves = [0, 1].map(function (k) {
+      var g = new THREE.Group(), dz = k ? -0.014 : 0.014; g.position.x = k ? w - fb - lw : fb; piv.add(g);
+      bar(g, 0, lw, z[0] + fb, z[0] + fb + sb, dz, 0.022); bar(g, 0, lw, z[1] - fb - sb, z[1] - fb, dz, 0.022); bar(g, 0, sb, z[0] + fb, z[1] - fb, dz, 0.022); bar(g, lw - sb, lw, z[0] + fb, z[1] - fb, dz, 0.022);
+      var gl = new THREE.Mesh(new THREE.BoxGeometry(lw - 2 * sb, h - 2 * fb - 2 * sb, 0.008), FROSTP()); gl.position.set(lw / 2, (z[0] + z[1]) / 2, dz); g.add(gl);
+      bar(g, k ? sb + 0.02 : lw - sb - 0.03, k ? sb + 0.03 : lw - sb - 0.02, (z[0] + z[1]) / 2 - 0.05, (z[0] + z[1]) / 2 + 0.05, dz + (dz > 0 ? 0.016 : -0.016), 0.012);
+      return g; });
+    var x0 = leaves[0].position.x, travel = w - 2 * fb - lw - 0.03;
+    if (o.fan) {   // square extractor fan above the window
+      var fs = o.fan, fx = o.fanx != null ? o.fanx - o.a : w / 2, fy = z[1] + 0.12 + fs / 2, wm0 = special("fanw", function () { return new THREE.MeshStandardMaterial({ color: col("#c9cdd0"), roughness: 0.5, clippingPlanes: [SK.clip] }); });
+      [0.08 + 0.012, 0.08 - T - 0.012].forEach(function (dz) {
+        var pl = new THREE.Mesh(new THREE.BoxGeometry(fs, fs, 0.024), wm0); pl.position.set(fx, fy, dz); piv.add(pl);
+        var ring = new THREE.Mesh(new THREE.CylinderGeometry(fs * 0.4, fs * 0.4, 0.03, 28), ALU()); ring.rotation.x = Math.PI / 2; ring.position.set(fx, fy, dz); piv.add(ring);
+        for (var i = 0; i < 5; i++) { var bl = new THREE.Mesh(new THREE.BoxGeometry(fs * 0.72, 0.012, 0.036), wm0); bl.position.set(fx, fy + (i - 2) * fs * 0.13, dz); piv.add(bl); }
+      });
+    }
+    piv.userData.noCollide = true;
+    piv.userData.door = { base: piv.rotation.y, delta: 0, t: 0, center: new THREE.Vector3((a[0] + b[0]) / 2, (z[0] + z[1]) / 2, (a[1] + b[1]) / 2), win: true, apply: function (e) { leaves[0].position.x = x0 + travel * e; } };
+    G.add(piv); doors.push(piv);
+  }
+  function addCurtain(sd, o) {   // two pleated panels on a rod across an open doorway; they gather to the sides when opened
+    var fr = { N: [[o.a, -T / 2], [o.b, -T / 2], [0, 1]], S: [[o.a, D + T / 2], [o.b, D + T / 2], [0, -1]], W: [[-T / 2, o.a], [-T / 2, o.b], [1, 0]], E: [[W + T / 2, o.a], [W + T / 2, o.b], [-1, 0]] }[sd] || [[0, 0], [1, 0], [0, 0]];
+    var a = fr[0], b = fr[1], inn = fr[2], w = o.b - o.a, off = T / 2 + 0.07, piv = new THREE.Group(), zb = 0.02, zt = 2.12;
     var cm = special("curtain", function () { return new THREE.MeshStandardMaterial({ color: col("#cdbfa8"), roughness: 1, clippingPlanes: [SK.clip] }); });
     var rm = special("crod", function () { return new THREE.MeshStandardMaterial({ color: col("#3a2a1e"), roughness: 0.4, clippingPlanes: [SK.clip] }); });
+    if (o.line) {   // a free-standing rail (shower curtain) between two points instead of across a doorway
+      a = o.line[0]; b = o.line[1]; inn = [0, 0]; off = 0; w = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])) - 0.12; a = [a[0] + (b[0] - a[0]) * 0.06 / (w + 0.12), a[1] + (b[1] - a[1]) * 0.06 / (w + 0.12)]; zb = o.zb; zt = o.zt;
+      cm = special("scurtain", function () { return new THREE.MeshStandardMaterial({ color: col("#e9eef0"), roughness: 0.8, clippingPlanes: [SK.clip] }); });
+      rm = special("srod", function () { return new THREE.MeshStandardMaterial({ color: col("#b9bec2"), roughness: 0.3, metalness: 0.9, clippingPlanes: [SK.clip] }); });
+    }
     piv.position.set(a[0] + inn[0] * off, 0, a[1] + inn[1] * off); piv.rotation.y = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-    var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w + 0.24, 12), rm); rod.rotation.z = Math.PI / 2; rod.position.set(w / 2, 2.14, 0); piv.add(rod);
+    var rod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, w + 0.24, 12), rm); rod.rotation.z = Math.PI / 2; rod.position.set(w / 2, zt + 0.02, 0); piv.add(rod);
     var mode = SK.curtainMode || 0, full = w + 0.12, parts = mode === 1 ? [[0, full]] : mode === 2 ? [[1, full]] : [[0, full / 2], [1, full / 2]];   // [anchored at the far end?, length]
     var halves = parts.map(function (q) {
       var side = q[0], len = q[1], g = new THREE.Group(); g.position.x = side ? w + 0.06 : -0.06; piv.add(g);
       var n = Math.max(4, Math.round(len / 0.075)), st = len / n;
-      for (var i = 0; i < n; i++) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 2.1, 10), cm); pl.position.set((side ? -1 : 1) * (i + 0.5) * st, 1.07, (i % 2 ? 0.012 : -0.012)); pl.castShadow = pl.receiveShadow = true; g.add(pl); }
+      for (var i = 0; i < n; i++) { var pl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, zt - zb, 10), cm); pl.position.set((side ? -1 : 1) * (i + 0.5) * st, (zt + zb) / 2, (i % 2 ? 0.012 : -0.012)); pl.castShadow = pl.receiveShadow = true; g.add(pl); }
       return g; });
     piv.userData.noCollide = true;
-    piv.userData.door = { base: piv.rotation.y, delta: 0, t: 0, center: new THREE.Vector3((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2), curtain: true, apply: function (e) { halves.forEach(function (g) { g.scale.x = 1 - (halves.length > 1 ? 0.76 : 0.8) * e; }); } };
+    piv.userData.door = { base: piv.rotation.y, delta: 0, t: 0, center: new THREE.Vector3((a[0] + b[0]) / 2, 1, (a[1] + b[1]) / 2), curtain: true, rail: !!o.line, apply: function (e) { halves.forEach(function (g) { g.scale.x = 1 - (halves.length > 1 ? 0.76 : 0.8) * e; }); } };
     G.add(piv); doors.push(piv);
   }
   "NSEW".split("").forEach(function (sd) {
-    G = walls[sd] = new THREE.Group(); root.add(G); var wm = WALL(), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
+    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; root.add(G); var wm = WALL(WCOL), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
     function seg(a, b, z0, z1, m, t0, t1) {
       if (b - a < 1e-4 || z1 - z0 < 1e-4) return; m = m || wm; t0 = t0 || 0; t1 = t1 === undefined ? T : t1; var o;
       if (sd === "N") o = box(a, -t1, b, -t0, z0, z1, m); else if (sd === "S") o = box(a, D + t0, b, D + t1, z0, z1, m); else if (sd === "W") o = box(-t1, a, -t0, b, z0, z1, m); else o = box(W + t0, a, W + t1, b, z0, z1, m);
       if (m !== wm) o.castShadow = false;
     }
+    var seg0 = seg, nc = niches.filter(function (q) { return q.wall === sd; })[0];
+    if (nc) seg = function (a, b, z0, z1, m, t0, t1) {   // a recess in this wall: the band between its heights is built thinner over its length
+      if (m || z0 >= nc.z1 || z1 <= nc.z0 || b <= nc.a || a >= nc.b) return seg0(a, b, z0, z1, m, t0, t1);
+      var xa = Math.max(a, nc.a), xb = Math.min(b, nc.b), za = Math.max(z0, nc.z0), zb = Math.min(z1, nc.z1);
+      seg0(a, xa, z0, z1); seg0(xb, b, z0, z1); seg0(xa, xb, z0, za); seg0(xa, xb, zb, z1); seg0(xa, xb, za, zb, undefined, nc.depth, T);
+    };
     var cur = (bow && sd === "S") ? bow.to : -ext;
     r.ops.filter(function (o) { return o.wall === sd; }).sort(function (a, b) { return a.a - b.a; }).forEach(function (o) {
       seg(cur, o.a, 0, H);
-      if (o.kind === "window") { var z = windowZ(o); seg(o.a, o.b, 0, z[0]); seg(o.a, o.b, z[1], H); seg(o.a, o.b, z[0], z[1], WGLASS(), 0.07, 0.09); }
+      if (o.kind === "window") { var z = windowZ(o); seg(o.a, o.b, 0, z[0]); seg(o.a, o.b, z[1], H); if (o.frost) addSlider(sd, o, z); else seg(o.a, o.b, z[0], z[1], WGLASS(), 0.07, 0.09); }
       else { seg(o.a, o.b, 2.1, H); if (o.kind === "door") addDoor(sd, o); else if (o.curtain) addCurtain(sd, o); }
       cur = o.b;
     });
@@ -519,11 +651,13 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
       else obox(a[0], a[1], b[0], b[1], T, 0, H, wm);
     }
   });
+  (opt.items || []).forEach(function (it) { if (!it.rail) return; G = new THREE.Group(); root.add(G); var hz = it.w >= it.d;
+    addCurtain(null, { line: hz ? [[it.x, it.y + it.d / 2], [it.x + it.w, it.y + it.d / 2]] : [[it.x + it.w / 2, it.y], [it.x + it.w / 2, it.y + it.d]], zb: it.rail.zb || 0.45, zt: it.rail.zt || 2.0 }); });
   var free = new THREE.Group(); root.add(free);
   (r.cols || []).forEach(function (c) {   // a column on a wall hides together with that wall; a free-standing one always shows
     var sd = null;
     if (c[2] >= c[3]) sd = c[1] < 0.05 ? "N" : (D - c[1] - c[3] < 0.05 ? "S" : null); else sd = c[0] < 0.05 ? "W" : (W - c[0] - c[2] < 0.05 ? "E" : null);
-    G = sd ? walls[sd] : free; box(c[0], c[1], c[0] + c[2], c[1] + c[3], 0, H, COLM());
+    G = sd ? walls[sd] : free; box(c[0], c[1], c[0] + c[2], c[1] + c[3], 0, H, WCOL ? WALL(WCOL) : COLM());
   });
   var label = null;
   opt.items.forEach(function (it) {

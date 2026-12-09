@@ -19,8 +19,33 @@ function effective(r) {   // every piece to draw for the current choices, each w
   altsOf(r).forEach(function (a) { (a.cur.items || []).forEach(function (it, i) { list.push(Object.assign({}, it, { _id: a.key + i, _alt: a.key, _zone: a.def.zone || null })); }); });
   return list.filter(function (it) { if (it.n) skip = hid.indexOf(it._id) >= 0; return !skip; });   // unnamed pieces belong to the named one before them
 }
+// Choices marked "solid" stand on the floor: one may not overlap another piece or the swing of a door.
+// Returns what variant i of choice `key` would hit (a name), or null when it fits.
+function clashOf(r, key, i) {
+  var a = r.alts && r.alts[key]; if (!a || !a.solid) return null;
+  var old = sub[key]; sub[key] = i; var list = effective(r).filter(function (q) { return q.n && !q.niche; }); sub[key] = old;
+  var mine = list.filter(function (q) { return q._alt === key; }), others = list.filter(function (q) { return q._alt !== key; }), hit = null;
+  mine.forEach(function (m) {
+    others.forEach(function (o) { if (!hit && Math.min(m.x + m.w, o.x + o.w) - Math.max(m.x, o.x) > 0.02 && Math.min(m.y + m.d, o.y + o.d) - Math.max(m.y, o.y) > 0.02) hit = "the " + o.n.toLowerCase(); });
+    (r.ops || []).forEach(function (o) { if (hit || o.kind !== "door" || /balcony/i.test(o.label || "")) return;
+      var h = o.hinge === "b" ? o.b : o.a, hx = o.wall === "W" ? 0 : o.wall === "E" ? r.W : h, hy = o.wall === "N" ? 0 : o.wall === "S" ? r.D : h;
+      var dx = hx - Math.max(m.x, Math.min(hx, m.x + m.w)), dy = hy - Math.max(m.y, Math.min(hy, m.y + m.d));
+      if (Math.sqrt(dx * dx + dy * dy) < (o.b - o.a) - 0.02) hit = "the door when it opens"; });
+  });
+  return hit;
+}
+function clashes(r) { var out = []; altsOf(r).forEach(function (a) { var c = clashOf(r, a.key, sub[a.key]); if (c) out.push(a.cur.name + " is in the way of " + c + "."); }); return out; }
 function flagsOf(r) { var f = null; altsOf(r).forEach(function (a) { if (a.cur.set) f = Object.assign(f || {}, a.cur.set); }); return f; }
-function save() { try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
+// wall colour per room: an index into WALLS; address ?wall=3 on a room page, ?wall=reception.3,master.2 on the apartment page
+var WALLS = [["Warm white", "#f1ede4"], ["Cream", "#eadfc8"], ["Sand", "#d9c7a8"], ["Greige", "#cfc8bc"], ["Soft grey", "#c9cccd"], ["Sage", "#b9c4ad"], ["Dusty blue", "#b4c4cf"], ["Blush", "#e3cdc2"]];
+var wallc = {};
+try { wallc = JSON.parse(localStorage.getItem(KEY + "-wall") || "{}") || {}; } catch (e) {}
+try { var qw = new URLSearchParams(location.search).get("wall"); if (qw) qw.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= WALLS.length) wallc[id] = v - 1; }); } catch (e) {}
+function applyWallColors() { SK.wallColors = {}; ROOMS.forEach(function (r) { if (!(wallc[r.id] >= 0 && wallc[r.id] < WALLS.length)) wallc[r.id] = 0; if (wallc[r.id]) SK.wallColors[r.id] = WALLS[wallc[r.id]][1]; }); }
+applyWallColors();
+function swatches(id) { return WALLS.map(function (w, i) { return '<button type="button" class="sw" data-wc="' + i + '" data-room="' + id + '" aria-label="' + w[0] + '" title="' + w[0] + '" aria-pressed="' + (i === wallc[id]) + '"><i style="background:' + w[1] + '"></i></button>'; }); }
+function setWall(id, i) { wallc[id] = i; applyWallColors(); save(); syncUrl(); build(); panel(); }
+function save() { try { localStorage.setItem(KEY + "-wall", JSON.stringify(wallc)); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
 // the layout is also carried in the address so a link opens the same thing: room pages ?layout=4, apartment page ?master=1&reception=4 (numbers as on the tabs)
 try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
@@ -32,6 +57,7 @@ function syncUrl() {
     var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
     ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
     if (sub.curtain) q.set("curtain", sub.curtain + 1); else q.delete("curtain");
+    var ws = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && wallc[r.id]) ws.push(ALL ? r.id + "." + (wallc[r.id] + 1) : wallc[r.id] + 1); }); if (ws.length) q.set("wall", ws.join(",")); else q.delete("wall");
     if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
     history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
 }
@@ -205,7 +231,7 @@ function panel() {
         '<div class="step"><button type="button" data-room="' + r.id + '" data-d="-1" aria-label="Previous layout for ' + esc(r.short || r.name) + '">‹</button><div><span>' + esc(r.options[sel[r.id]].name) + "</span><small>" + (sel[r.id] + 1) + " of " + n + '</small></div><button type="button" data-room="' + r.id + '" data-d="1" aria-label="Next layout for ' + esc(r.short || r.name) + '">›</button></div></div>';
     });
     var nh = 0; ROOMS.forEach(function (r) { nh += hidden[r.id].length; });
-    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it.</p>";
+    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it, or a wall to change its colour.</p>";
     if (nh) h += '<button type="button" class="copy" id="restore">Put back ' + nh + " removed piece" + (nh > 1 ? "s" : "") + "</button>";
     h += copy;
   } else {
@@ -213,7 +239,9 @@ function panel() {
     h += "<h1>" + esc(r.name) + '</h1><p class="dims">' + r.W.toFixed(2) + " × " + r.D.toFixed(2) + " m · " + (r.W * r.D).toFixed(1) + " m²</p>";
     h += '<h2>Layout</h2><div class="chips one" role="group" aria-label="Layout">' + r.options.map(function (q, i) { return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + esc(q.name) + "</button>"; }).join("") + "</div>";
     o = Object.assign({}, o, { items: effective(r) });
-    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it. " + (TOUCHY ? "Tap a door or the curtain to open it; press and hold the curtain" : "Click a door or the curtain to open it; right-click or hold the curtain") + " to change how it opens.</p>";
+    clashes(r).forEach(function (t) { h += '<p class="tapnote warnnote">' + esc(t) + "</p>"; });
+    h += '<h2>Wall colour</h2><div class="swrow" role="group" aria-label="Wall colour">' + swatches(r.id).join("") + '</div><p class="muted swname">' + WALLS[wallc[r.id]][0] + "</p>";
+    h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it, or a wall to change its colour. " + (TOUCHY ? "Tap a door, the bathroom window or the curtain to open it; press and hold the curtain" : "Click a door, the bathroom window or the curtain to open it; right-click or hold the curtain") + " to change how it opens.</p>";
     if (hidden[r.id].length) h += '<button type="button" class="copy" id="restore">Put back ' + hidden[r.id].length + " removed piece" + (hidden[r.id].length > 1 ? "s" : "") + "</button>";
     h += copy;
     h += fold("about", "About this layout", '<p class="idea">' + esc(o.idea) + "</p>" + al.map(function (a) { return '<p class="muted"><b>' + esc(a.def.title) + ":</b> " + esc(a.cur.idea) + "</p>"; }).join("") + '<ul class="notes">' + o.notes.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ul>");
@@ -229,6 +257,7 @@ $("panel").addEventListener("click", function (e) {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, function () { window.prompt("Copy this link", location.href); }); else window.prompt("Copy this link", location.href);
     return; }
   if (e.target.closest("#restore")) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); save(); syncUrl(); build(); panel(); closeMenu(); return; }
+  var w = e.target.closest(".sw"); if (w) { closeMenu(); setWall(w.getAttribute("data-room"), +w.getAttribute("data-wc")); var wf = $("panel").querySelector('.sw[data-wc="' + w.getAttribute("data-wc") + '"]'); if (wf) wf.focus({ preventScroll: true }); return; }
   var b = e.target.closest(".chip, .step button"); if (!b) return; var again; closeMenu();
   if (b.hasAttribute("data-d")) { var id = b.getAttribute("data-room"), n = ROOMS.filter(function (q) { return q.id === id; })[0].options.length; sel[id] = (sel[id] + +b.getAttribute("data-d") + n) % n; hidden[id] = []; again = '.step button[data-room="' + id + '"][data-d="' + b.getAttribute("data-d") + '"]'; }
   else if (b.hasAttribute("data-key")) { sub[b.getAttribute("data-key")] = +b.getAttribute("data-sub"); again = '.chip[data-key="' + b.getAttribute("data-key") + '"][data-sub="' + b.getAttribute("data-sub") + '"]'; }
@@ -241,13 +270,15 @@ var menu = document.createElement("div"); menu.id = "menu"; menu.hidden = true; 
 var menuCtx = null;
 function pickAt(x, y) {
   var b = renderer.domElement.getBoundingClientRect(); mouse.set((x - b.left) / b.width * 2 - 1, -(y - b.top) / b.height * 2 + 1); updateHidden(); camera.updateMatrixWorld(); world.updateMatrixWorld(true); ray.setFromCamera(mouse, camera);
-  var hits = ray.intersectObjects(world.children, true);
+  var hits = ray.intersectObjects(world.children, true), first = null;
   for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null };
     for (p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) continue;
-    for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; }
+    for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; else if (p.userData.wall) res.wall = true; }
       built.forEach(function (q) { if (q.group === p) res.room = q.room; }); }
-    return res; }
-  return null;
+    if (res.door && first) return res;   // a window or door seen through clear glass (the shower screen) wins over the glass
+    if (!first && res.item && o.material && o.material.transparent && o.material.opacity < 0.5) { first = res; continue; }
+    return first || res; }
+  return first;
 }
 function closeMenu() { menu.hidden = true; menuCtx = null; }
 function ring(title, size, btn, back) {   // lay the buttons out in a circle around the tapped point
@@ -268,11 +299,12 @@ function drawCurtainMenu() {
   ring("Curtain opens", "", btn, false);
 }
 function drawMenu() {
-  if (menuCtx && menuCtx.curtain) { drawCurtainMenu(); return; }   // a ring of round buttons around the tapped point: first the groups, then one group's choices
+  if (menuCtx && menuCtx.curtain) { drawCurtainMenu(); return; }
+  if (menuCtx && menuCtx.wall) { ring("Wall colour", WALLS[wallc[menuCtx.wall]][0], swatches(menuCtx.wall).map(function (b) { return b.replace('class="sw"', 'class="rb sw"'); }), false); return; }   // a ring of round buttons around the tapped point: first the groups, then one group's choices
   if (!menuCtx) return; var r = menuCtx.room, list = effective(r), it = null; list.forEach(function (q) { if (q._id === menuCtx.id) it = q; });
   var zone = it ? it._zone : menuCtx.zone, groups = zone ? altsOf(r).filter(function (a) { return a.def.zone === zone; }) : [], btn = [], lvl = null;
   groups.forEach(function (a) { if (a.key === menuCtx.level) lvl = a; });
-  if (lvl) lvl.def.list.forEach(function (q, i) { btn.push('<button type="button" class="rb" data-key="' + lvl.key + '" data-sub="' + i + '" aria-pressed="' + (i === sub[lvl.key]) + '">' + esc(q.short || q.name) + "</button>"); });
+  if (lvl) lvl.def.list.forEach(function (q, i) { btn.push('<button type="button" class="rb" data-key="' + lvl.key + '" data-sub="' + i + '" aria-pressed="' + (i === sub[lvl.key]) + '"' + (i !== sub[lvl.key] && clashOf(r, lvl.key, i) ? ' data-blocked="1"' : "") + '>' + esc(q.short || q.name) + "</button>"); });
   else {
     groups.forEach(function (a) { btn.push('<button type="button" class="rb" data-grp="' + a.key + '"><b>' + esc(a.def.title) + "</b><small>" + esc(a.cur.short || a.cur.name) + "</small></button>"); });
     if (it) btn.push('<button type="button" class="rb danger" data-act="remove">Remove</button>');
@@ -289,7 +321,9 @@ function tapAt(x, y, held) {   // held: a long press or a right-click
   var res = pickAt(x, y);
   if (held && res && res.door && res.door.curtain && res.door.key) { var st = document.querySelector(".stage").getBoundingClientRect(); menuCtx = { curtain: res.door.key, x: x - st.left, y: y - st.top }; menu.hidden = false; tip.hidden = true; drawMenu(); return; }
   if (res && res.door) { var k = res.door.key; if (k) { doorState[k] = !(doorState[k] != null ? doorState[k] : doorsOpen); draw(); } closeMenu(); return; }
-  if (res && res.item && res.room) openMenu(res, x, y); else closeMenu();
+  if (res && res.item && res.room) openMenu(res, x, y);
+  else if (res && res.wall && res.room && menu.hidden) { var sw = document.querySelector(".stage").getBoundingClientRect(); menuCtx = { wall: res.room.id, x: x - sw.left, y: y - sw.top }; menu.hidden = false; tip.hidden = true; drawMenu(); }
+  else closeMenu();
 }
 var down = null, holdT = 0, heldAt = 0;
 function endHold() { clearTimeout(holdT); holdT = 0; }
@@ -307,6 +341,7 @@ document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !m
 menu.addEventListener("click", function (e) {
   var b = e.target.closest("button"); if (!b || !menuCtx) return; var r = menuCtx.room, act = b.getAttribute("data-act");
   if (act === "close") { closeMenu(); return; }
+  if (menuCtx.wall) { if (b.hasAttribute("data-wc")) { var keep = menuCtx; setWall(keep.wall, +b.getAttribute("data-wc")); menuCtx = keep; menu.hidden = false; drawMenu(); } return; }
   if (menuCtx.curtain) {
     if (act === "toggle") { doorState[menuCtx.curtain] = !curtainOpen(menuCtx.curtain); draw(); }
     else if (b.hasAttribute("data-cm")) { sub.curtain = +b.getAttribute("data-cm"); SK.curtainMode = sub.curtain; save(); syncUrl(); build(); }
@@ -314,7 +349,9 @@ menu.addEventListener("click", function (e) {
   if (act === "back") { menuCtx.level = null; drawMenu(); return; }
   if (b.hasAttribute("data-grp")) { menuCtx.level = b.getAttribute("data-grp"); drawMenu(); return; }
   if (act === "remove") { if (hidden[r.id].indexOf(menuCtx.id) < 0) hidden[r.id].push(menuCtx.id); save(); syncUrl(); build(); panel(); closeMenu(); return; }
-  if (b.hasAttribute("data-key")) { var k = b.getAttribute("data-key"); sub[k] = +b.getAttribute("data-sub"); hidden[r.id] = hidden[r.id].filter(function (v) { return v.replace(/\d+$/, "") !== k; });
+  if (b.hasAttribute("data-key")) { var k = b.getAttribute("data-key"), why = +b.getAttribute("data-sub") !== sub[k] && clashOf(r, k, +b.getAttribute("data-sub"));
+    if (why) { var cap = menu.querySelector(".cap"); cap.className = "cap warn"; cap.innerHTML = "<b>Doesn't fit there</b><span>It would hit " + esc(why) + ". Move that first.</span>"; return; }
+    sub[k] = +b.getAttribute("data-sub"); hidden[r.id] = hidden[r.id].filter(function (v) { return v.replace(/\d+$/, "") !== k; });
     save(); syncUrl(); build(); panel(); menu.querySelectorAll(".rb[data-key]").forEach(function (q) { q.setAttribute("aria-pressed", String(+q.getAttribute("data-sub") === sub[k])); }); }
 });
 
