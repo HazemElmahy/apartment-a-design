@@ -730,9 +730,41 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   (opt.items || []).forEach(function (it) { if (!it.rail) return; G = new THREE.Group(); root.add(G); var hz = it.w >= it.d;
     addCurtain(null, { line: hz ? [[it.x, it.y + it.d / 2], [it.x + it.w, it.y + it.d / 2]] : [[it.x + it.w / 2, it.y], [it.x + it.w / 2, it.y + it.d]], zb: it.rail.zb || 0.45, zt: it.rail.zt || 2.0 }); });
   var free = new THREE.Group(); root.add(free);
+  function decoColumn(c) {   // the free-standing column as a feature: finish, lighting and shelves chosen by tapping it
+    var f = room.flags, fin = f.colfin || 0, lt = f.collight || 0, sh = f.colshelf || 0, x0 = c[0], x1 = c[0] + c[2], y0 = c[1], y1 = c[1] + c[3], cy = (y0 + y1) / 2, i;
+    function cm(hex, rough, metal, glow) { return special("col" + hex + rough + metal + glow, function () { return new THREE.MeshStandardMaterial({ color: col(hex), roughness: rough, metalness: metal || 0, emissive: glow ? col(hex) : new THREE.Color(0), emissiveIntensity: glow ? 0.9 : 0, clippingPlanes: [SK.clip] }); }); }
+    G = new THREE.Group(); G.userData.item = { n: "Concrete column", s: Math.round(c[2] * 100) + " × " + Math.round(c[3] * 100), _id: "column", _zone: "column" }; root.add(G);
+    box(x0, y0, x1, y1, 0, H, fin === 1 ? cm("#33221a", 0.7) : fin === 3 ? cm("#3b3e41", 0.85) : fin === 4 ? cm("#a29f98", 0.95) : (WCOL ? WALL(WCOL) : COLM()));
+    var skin = fin === 1 ? 0.016 : fin === 2 ? 0.008 : 0;
+    if (fin === 1) { var wd = cm("#8b5c3c", 0.55), ny = Math.round((y1 - y0) / 0.047), sy = (y1 - y0) / ny, nx = Math.round((x1 - x0 + 0.032) / 0.047), sx = (x1 - x0 + 0.032) / nx;   // vertical walnut slats on all four faces
+      for (i = 0; i < ny; i++) { var a = y0 + (i + 0.19) * sy; box(x0 - 0.016, a, x0, a + sy * 0.62, 0, H, wd); box(x1, a, x1 + 0.016, a + sy * 0.62, 0, H, wd); }
+      for (i = 0; i < nx; i++) { var b = x0 - 0.016 + (i + 0.19) * sx; box(b, y0 - 0.016, b + sx * 0.62, y0, 0, H, wd); box(b, y1, b + sx * 0.62, y1 + 0.016, 0, H, wd); } }
+    if (fin === 2) { box(x0 - 0.008, y0 + 0.03, x0, y1 - 0.03, 0.08, H - 0.08, MIRROR()); box(x1, y0 + 0.03, x1 + 0.008, y1 - 0.03, 0.08, H - 0.08, MIRROR()); }
+    var brass = cm("#b08a4a", 0.3, 0.9), colG = G;
+    function face(sgn) { return sgn < 0 ? x0 - skin : x1 + skin; }
+    function lamp(build, lx, lz) {   // a light that is switched by tapping it: its own glowing material, wash and a small real light
+      var gm = new THREE.MeshStandardMaterial({ color: col("#f1eadb"), roughness: 0.4, emissive: col("#ffd9a0"), emissiveIntensity: 0, clippingPlanes: [SK.clip] });
+      var wm = new THREE.MeshBasicMaterial({ color: col("#ffd9a0"), transparent: true, opacity: 0, depthWrite: false, clippingPlanes: [SK.clip] });
+      var lg = G = new THREE.Group(); colG.add(lg); build(gm, wm); G = colG;
+      var pl = new THREE.PointLight(0xffd9a0, 0, 4.5, 2); pl.position.set(lx, lz, cy); lg.add(pl);
+      lg.userData.noCollide = true;
+      lg.userData.door = { base: 0, delta: 0, t: 0, manual: true, center: new THREE.Vector3(lx, lz, cy), apply: function (e) { gm.emissiveIntensity = 1.1 * e; wm.opacity = 0.2 * e; pl.intensity = 0.9 * e; } };
+      room.openers = room.openers || []; room.openers.push(lg);
+    }
+    ({ 1: [-1], 2: [1], 3: [-1, 1] }[lt] || []).forEach(function (sgn) { var fx = face(sgn);   // vertical tube wall light on a brass mount
+      box(fx, cy - 0.035, fx + sgn * 0.018, cy + 0.035, 1.55, 1.65, brass, 0.004); box(fx, cy - 0.012, fx + sgn * 0.07, cy + 0.012, 1.588, 1.612, brass); cyl(fx + sgn * 0.07, cy, 0.026, 0.026, 1.56, 1.64, brass);
+      lamp(function (gm, wm) { cyl(fx + sgn * 0.07, cy, 0.022, 0.022, 1.22, 1.98, gm); var w = box(fx + sgn * 0.001, cy - 0.3, fx + sgn * 0.003, cy + 0.3, 0.95, 2.25, wm); w.castShadow = w.receiveShadow = false; }, fx + sgn * 0.25, 1.6); });
+    if (lt === 4) lamp(function (gm, wm) { [-1, 1].forEach(function (sgn) { var fx = face(sgn); box(fx, cy - 0.007, fx + sgn * 0.006, cy + 0.007, 0.04, H - 0.04, gm); var w = box(fx + sgn * 0.001, cy - 0.09, fx + sgn * 0.002, cy + 0.09, 0.04, H - 0.04, wm); w.castShadow = w.receiveShadow = false; }); }, x0 - 0.3, 1.4);   // LED lines floor to ceiling, switched together
+    if (sh) { var sgn = sh === 1 ? -1 : 1, fx = face(sgn), same = lt === 3 || lt === 4 || (lt === 1 && sgn < 0) || (lt === 2 && sgn > 0), wn = cm("#6b4630", 0.5);   // walnut shelves; only the low ones when the light is on the same face
+      (same ? [0.45, 0.88] : [0.45, 0.9, 1.35, 1.8]).forEach(function (z, k) { var xa = Math.min(fx, fx + sgn * 0.18), xb = Math.max(fx, fx + sgn * 0.18);
+        box(xa, y0 + 0.04, xb, y1 - 0.04, z, z + 0.03, wn, 0.004);
+        if (k % 2) { cyl((xa + xb) / 2, y0 + 0.2, 0.045, 0.045, z + 0.03, z + 0.17, cm("#d9d2c4", 0.7)); cyl((xa + xb) / 2, y1 - 0.22, 0.06, 0.06, z + 0.03, z + 0.09, cm("#8a8f8c", 0.6)); }
+        else books([xa + 0.02, y0 + 0.07, xb - 0.02, y1 - 0.25], z + 0.03, 0.8); }); }
+  }
   (r.cols || []).forEach(function (c) {   // a column on a wall hides together with that wall; a free-standing one always shows
     var sd = null;
     if (c[2] >= c[3]) sd = c[1] < 0.05 ? "N" : (D - c[1] - c[3] < 0.05 ? "S" : null); else sd = c[0] < 0.05 ? "W" : (W - c[0] - c[2] < 0.05 ? "E" : null);
+    if (!sd && room.flags && room.flags.colfin != null) { decoColumn(c); return; }
     G = sd ? walls[sd] : free; box(c[0], c[1], c[0] + c[2], c[1] + c[3], 0, H, WCOL ? WALL(WCOL) : COLM());
   });
   var label = null;
