@@ -13,7 +13,29 @@ function mat(hex, rough, metal) {
   return cache[k];
 }
 function special(key, make) { if (!cache[key]) cache[key] = make(); return cache[key]; }
-var WALL = function (c) { c = c || "#f1ede4"; return special("wall" + c, function () { return new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+// Wall tile patterns, drawn once on a canvas and repeated in real metres (see retile): [period width, period height] in metres
+var TILEDEF = { large: [1.2, 0.6], brick: [0.6, 0.6], square: [0.3, 0.3], strip: [1.2, 0.6] };
+function tileTex(kind) {
+  return special("tiletex" + kind, function () {
+    var d = TILEDEF[kind], c = document.createElement("canvas"), PX = 512 / 1.2; c.width = Math.round(d[0] * PX); c.height = Math.round(d[1] * PX);
+    var x = c.getContext("2d"), Wp = c.width, Hp = c.height, rnd = seeded(kind.length * 977 + 5), grout = "#aaa69d";
+    x.fillStyle = grout; x.fillRect(0, 0, Wp, Hp);
+    function tile(x0, y0, w, h, g) { var v = 244 + Math.round(rnd() * 11); x.fillStyle = "rgb(" + v + "," + v + "," + v + ")"; x.fillRect(x0 + g / 2, y0 + g / 2, w - g, h - g); }
+    if (kind === "large") { tile(0, 0, Wp, Hp, 2.5); x.strokeStyle = "rgba(120,120,125,.10)"; x.lineWidth = 1.5; for (var i = 0; i < 7; i++) { x.beginPath(); var sy = rnd() * Hp; x.moveTo(0, sy); x.bezierCurveTo(Wp * 0.3, sy + (rnd() - 0.5) * 90, Wp * 0.6, sy + (rnd() - 0.5) * 90, Wp, sy + (rnd() - 0.5) * 60); x.stroke(); } }
+    else if (kind === "brick") { tile(0, 0, Wp, Hp / 2, 3); tile(-Wp / 2, Hp / 2, Wp, Hp / 2, 3); tile(Wp / 2, Hp / 2, Wp, Hp / 2, 3); }
+    else if (kind === "square") { for (var a = 0; a < 2; a++) for (var b = 0; b < 2; b++) tile(a * Wp / 2, b * Hp / 2, Wp / 2, Hp / 2, 4); }
+    else { var rows = 12, rh = Hp / rows; for (var r = 0; r < rows; r++) { var px = -rnd() * 120; while (px < Wp) { var len = 70 + rnd() * 170; tile(px, r * rh, len, rh, 3); if (px < 0) tile(px + Wp, r * rh, len, rh, 3); px += len; } } }
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / d[0], 1 / d[1]); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+  });
+}
+function retile(me, ns) {   // give a wall box texture coordinates in metres: along the wall and up, so the pattern runs through every segment
+  var g = me.geometry, p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, P = me.position;
+  for (var i = 0; i < p.count; i++) { var X = p.getX(i) + P.x, Y = p.getY(i) + P.y, Z = p.getZ(i) + P.z, al = ns ? X : Z, ac = ns ? Z : X, na = Math.abs(ns ? n.getX(i) : n.getZ(i)), ny = Math.abs(n.getY(i));
+    if (ny > 0.5) uv.setXY(i, al, ac); else if (na > 0.5) uv.setXY(i, ac, Y); else uv.setXY(i, al, Y); }
+  uv.needsUpdate = true;
+}
+var WALL = function (c, tile) { c = c || "#f1ede4"; if (tile && TILEDEF[tile]) return special("wall" + c + "|" + tile, function () { return new THREE.MeshStandardMaterial({ color: col(c), map: tileTex(tile), roughness: 0.3, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); });
+  return special("wall" + c, function () { return new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var COLM = function () { return special("colm", function () { return new THREE.MeshStandardMaterial({ color: col("#d9d3c6"), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var WGLASS = function () { return special("wglass", function () { return new THREE.MeshStandardMaterial({ color: col("#bfe3f2"), roughness: 0.05, transparent: true, opacity: 0.35, clippingPlanes: [SK.clip] }); }); };
 var GLASS = function () { return special("glass", function () { return new THREE.MeshStandardMaterial({ color: col("#dff1f7"), roughness: 0.05, transparent: true, opacity: 0.3 }); }); };
@@ -543,6 +565,29 @@ function floorTex(kind) {
   });
 }
 SK.floorMaterial = function (kind) { return special("floor" + kind, function () { return new THREE.MeshStandardMaterial({ map: floorTex(kind), roughness: 0.55 }); }); };
+// Floor patterns the visitor can pick: drawn in light greys so the chosen colour tints them. [period width, period height] in metres
+var FLOORDEF = { planks: [2.56, 1.92], chevron: [1.0, 0.56], tile60: [0.6, 0.6], slab: [1.2, 0.6], checker: [0.6, 0.6], hex: [0.12 * Math.sqrt(3) / 2 * 2, 0.36] };
+function floorTex2(kind) {
+  return special("ftex" + kind, function () {
+    var d = FLOORDEF[kind], c = document.createElement("canvas"), x = c.getContext("2d"), rnd = seeded(kind.length * 31 + kind.charCodeAt(0)), Wp, Hp, i, j;
+    function g(v) { v = Math.round(v); return "rgb(" + v + "," + v + "," + v + ")"; }
+    if (kind === "planks") { Wp = c.width = 1024; Hp = c.height = 768; var rows = 12, rh = Hp / rows;
+      for (i = 0; i < rows; i++) { var off = (i % 3) * 341 + rnd() * 60; for (j = -2; j < 3; j++) { x.fillStyle = g(222 + rnd() * 30); x.fillRect(off + j * 512, i * rh, 512, rh); x.fillStyle = g(120); x.fillRect(off + j * 512, i * rh, 2, rh); } x.fillStyle = g(120); x.fillRect(0, i * rh, Wp, 1.5); } }
+    else if (kind === "chevron") { Wp = c.width = 512; Hp = c.height = 288; var cw = 256, h = 72, sh = [[], []]; for (i = 0; i < 4; i++) { sh[0].push(222 + rnd() * 30); sh[1].push(222 + rnd() * 30); }
+      x.lineWidth = 1.5; x.strokeStyle = g(120);
+      for (i = -8; i < 10; i++) { var k = ((i % 4) + 4) % 4;
+        x.fillStyle = g(sh[0][k]); x.beginPath(); x.moveTo(0, i * h); x.lineTo(cw, i * h - cw); x.lineTo(cw, (i + 1) * h - cw); x.lineTo(0, (i + 1) * h); x.closePath(); x.fill(); x.stroke();
+        x.fillStyle = g(sh[1][k]); x.beginPath(); x.moveTo(cw, i * h - cw); x.lineTo(2 * cw, i * h); x.lineTo(2 * cw, (i + 1) * h); x.lineTo(cw, (i + 1) * h - cw); x.closePath(); x.fill(); x.stroke(); } }
+    else if (kind === "hex") { Wp = c.width = 256; Hp = c.height = Math.round(256 * d[1] / d[0]); var R = Hp / 6; x.fillStyle = g(150); x.fillRect(0, 0, Wp, Hp);
+      var hexAt = function (cx, cy) { x.fillStyle = g(232 + rnd() * 20); x.beginPath(); for (var a = 0; a < 6; a++) { var an = Math.PI / 6 + a * Math.PI / 3; x.lineTo(cx + Math.cos(an) * (R - 3), cy + Math.sin(an) * (R - 3)); } x.closePath(); x.fill(); };
+      [0, 1].forEach(function (row) { var cy = row * 3 * R; [-1, 0, 1, 2].forEach(function (q) { hexAt(q * Wp / 2 * 1 + (0), cy + (Math.abs(q) % 2 ? 1.5 * R : 0)); hexAt(q * Wp / 2, cy + (Math.abs(q) % 2 ? 1.5 * R : 0) + 3 * R); hexAt(q * Wp / 2, cy + (Math.abs(q) % 2 ? 1.5 * R : 0) - 3 * R); }); }); }
+    else { Wp = c.width = kind === "slab" ? 512 : 256; Hp = c.height = 256; x.fillStyle = g(150); x.fillRect(0, 0, Wp, Hp);
+      if (kind === "checker") { for (i = 0; i < 2; i++) for (j = 0; j < 2; j++) { x.fillStyle = g((i + j) % 2 ? 105 : 246); x.fillRect(i * 128 + 1.5, j * 128 + 1.5, 125, 125); } }
+      else { x.fillStyle = g(240); x.fillRect(2, 2, Wp - 4, Hp - 4); x.strokeStyle = "rgba(110,110,115,.10)"; x.lineWidth = 1.5; for (i = 0; i < 5; i++) { x.beginPath(); var sy = rnd() * Hp; x.moveTo(2, sy); x.bezierCurveTo(Wp * 0.3, sy + (rnd() - 0.5) * 80, Wp * 0.6, sy + (rnd() - 0.5) * 80, Wp - 2, sy + (rnd() - 0.5) * 50); x.stroke(); } } }
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / d[0], 1 / d[1]); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t;
+  });
+}
+SK.floorMaterial2 = function (kind, c) { return special("floor2" + kind + c, function () { return new THREE.MeshStandardMaterial({ color: col(c), map: floorTex2(kind), roughness: kind === "planks" || kind === "chevron" ? 0.55 : 0.35 }); }); };
 SK.floorMesh = function (pts, m) {   // pts in plan coordinates
   var sh = new THREE.Shape(); pts.forEach(function (p, i) { if (i) sh.lineTo(p[0], -p[1]); else sh.moveTo(p[0], -p[1]); });
   var g = new THREE.ShapeGeometry(sh); g.rotateX(-Math.PI / 2); var me = new THREE.Mesh(g, m); me.receiveShadow = true; return me;
@@ -572,13 +617,13 @@ function windowZ(o) { var l = o.label || ""; if (o.z) return o.z; return l.index
 /* Returns a THREE.Group with userData.walls = {N,S,E,W} (groups that can be hidden) */
 SK.buildRoom = function (r, optIndex, extra, flags) {
   var opt = r.options[optIndex]; if (extra) opt = Object.assign({}, opt, { items: extra });   // the page passes the full list of pieces to draw
-  var room = new Room(r, opt); room.flags = flags || null; var WCOL = (SK.wallColors || {})[r.id] || null; var root = new THREE.Group(), W = r.W, D = r.D, bow = r.bow, bowpts = [];
+  var room = new Room(r, opt); room.flags = flags || null; var WCOL = (SK.wallColors || {})[r.id] || null, WTILE = (SK.wallTiles || {})[r.id] || null; var root = new THREE.Group(), W = r.W, D = r.D, bow = r.bow, bowpts = [];
   rng = seeded(r.id.split("").reduce(function (a, c) { return a + c.charCodeAt(0); }, 0) * 7 + optIndex);
   var pts = [[-T, -T], [W + T, -T], [W + T, D + T]];
   if (bow) { for (var i = 0; i <= 12; i++) { var t = i / 12; bowpts.push([bow.to * (1 - t), D + 4 * bow.rise * t * (1 - t)]); }
     pts.push([bow.to, D + T]); bowpts.slice(1, -1).forEach(function (p) { pts.push([p[0], p[1] + T]); }); }
   pts.push([-T, D + T]);
-  root.add(SK.floorMesh(pts, SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")));
+  var fsel = (SK.floors || {})[r.id], fmesh = SK.floorMesh(pts, fsel && FLOORDEF[fsel.pat] ? SK.floorMaterial2(fsel.pat, fsel.col) : SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")); fmesh.userData.floor = true; root.add(fmesh);
   var walls = {}, doors = [], niches = (opt.items || []).filter(function (it) { return it.niche; }).map(function (it) { var n = it.niche, ns = n.wall === "N" || n.wall === "S"; return { wall: n.wall, a: ns ? it.x : it.y, b: ns ? it.x + it.w : it.y + it.d, z0: n.z0, z1: n.z1, depth: n.depth || 0.1 }; });
   function addDoor(sd, o) {
     var fr = { N: [[o.a, -T / 2], [o.b, -T / 2], [0, 1]], S: [[o.a, D + T / 2], [o.b, D + T / 2], [0, -1]], W: [[-T / 2, o.a], [-T / 2, o.b], [1, 0]], E: [[W + T / 2, o.a], [W + T / 2, o.b], [-1, 0]] }[sd];
@@ -656,11 +701,11 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     G.add(piv); doors.push(piv);
   }
   "NSEW".split("").forEach(function (sd) {
-    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; root.add(G); var wm = WALL(WCOL), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
+    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; root.add(G); var wm = WALL(WCOL, WTILE), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
     function seg(a, b, z0, z1, m, t0, t1) {
       if (b - a < 1e-4 || z1 - z0 < 1e-4) return; m = m || wm; t0 = t0 || 0; t1 = t1 === undefined ? T : t1; var o;
       if (sd === "N") o = box(a, -t1, b, -t0, z0, z1, m); else if (sd === "S") o = box(a, D + t0, b, D + t1, z0, z1, m); else if (sd === "W") o = box(-t1, a, -t0, b, z0, z1, m); else o = box(W + t0, a, W + t1, b, z0, z1, m);
-      if (m !== wm) o.castShadow = false;
+      if (m !== wm) o.castShadow = false; else if (WTILE) retile(o, ns);
     }
     var seg0 = seg, nc = niches.filter(function (q) { return q.wall === sd; })[0];
     if (nc) seg = function (a, b, z0, z1, m, t0, t1) {   // a recess in this wall: the band between its heights is built thinner over its length
