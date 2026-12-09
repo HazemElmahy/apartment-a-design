@@ -27,7 +27,7 @@ function clashOf(r, key, i) {
   var mine = list.filter(function (q) { return q._alt === key; }), others = list.filter(function (q) { return q._alt !== key; }), hit = null;
   mine.forEach(function (m) {
     others.forEach(function (o) { if (!hit && Math.min(m.x + m.w, o.x + o.w) - Math.max(m.x, o.x) > 0.02 && Math.min(m.y + m.d, o.y + o.d) - Math.max(m.y, o.y) > 0.02) hit = "the " + o.n.toLowerCase(); });
-    (r.ops || []).forEach(function (o) { if (hit || o.kind !== "door" || /balcony/i.test(o.label || "")) return;
+    (r.ops || []).forEach(function (o) { if (hit || a.solid === 2 || o.kind !== "door" || /balcony/i.test(o.label || "")) return;
       var h = o.hinge === "b" ? o.b : o.a, hx = o.wall === "W" ? 0 : o.wall === "E" ? r.W : h, hy = o.wall === "N" ? 0 : o.wall === "S" ? r.D : h;
       var dx = hx - Math.max(m.x, Math.min(hx, m.x + m.w)), dy = hy - Math.max(m.y, Math.min(hy, m.y + m.d));
       if (Math.sqrt(dx * dx + dy * dy) < (o.b - o.a) - 0.02) hit = "the door when it opens"; });

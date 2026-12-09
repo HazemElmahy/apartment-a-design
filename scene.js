@@ -396,6 +396,10 @@ P.toilet = function (it) {   // simple close-coupled toilet: cistern on the wall
   }
   rbox(R(cd, ce, 0.9), 0.39, 0.415, w, 0.008); E(ce, ru, 0.9, 0.39, 0.415, w);                      // seat
   rbox(R(cd + 0.01, ce, 0.86), 0.415, 0.432, w, 0.006); E(ce, ru - 0.012, 0.86, 0.415, 0.432, w);   // lid
+  if (it.bin) {   // small pedal bin on the floor beside the pan: 1 = on the toilet's left (as you sit), 2 = on its right
+    var bs = (it.bin === 1 ? -1 : 1) * (hz ? sg : -sg), bc = mid + bs * (Wd / 2 + 0.12), bu = o + sg * (cd + 0.13), bxp = hz ? bu : bc, byp = hz ? bc : bu;
+    cyl(bxp, byp, 0.095, 0.095, 0, 0.27, mat("#1c1d1f", 0.5)); cyl(bxp, byp, 0.1, 0.1, 0.27, 0.295, mat("#c9a26a", 0.5)); cyl(bxp + (hz ? sg * 0.1 : 0), byp + (hz ? 0 : sg * 0.1), 0.03, 0.03, 0, 0.015, STEEL());
+  }
   if (it.paper) {   // paper holder on the wall behind, beside the cistern: 1 = on the toilet's left (as you sit), 2 = on its right
     var sd = (it.paper === 1 ? -1 : 1) * (hz ? sg : -sg), c = mid + sd * (Wd / 2 + (it.wchung ? 0.2 : 0.14)), st = STEEL();
     var P2 = function (u0, u1, h) { var a = o + sg * u0, b = o + sg * u1, lo = Math.min(a, b), hi = Math.max(a, b); return hz ? [lo, c - h, hi, c + h] : [c - h, lo, c + h, hi]; };
@@ -409,17 +413,20 @@ P.vanity = function (it) {   // vstyle 1: wall-hung drawer unit with a counterto
   this.local(it, this.front(it), function (W, D) {
     var B = D / 2, blk = mat("#1c1d1f", 0.4, 0.4), wh = WHITE(), bowl = mat("#dfe6e9", 0.15);
     function bx(x0, x1, u0, u1, z0, z1, m, bv) { return box(x0, B - u1, x1, B - u0, z0, z1, m, bv); }
+    if (it.bucket === 2) mopBucket(B, 0.18, 0.03);   // tucked under the basin (every type hangs at least 40 cm clear of the floor)
     function round(rx, rz, zc, u, th, m) { var me = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, th, 48), m); me.scale.set(rx, 1, rz); me.rotation.x = Math.PI / 2; me.position.set(0, zc, B - u); add(me); }
-    if (style === 1) {
-      var gm = mat("#6b7076", 0.25), top = mat("#eceae5", 0.3), dp = D - 0.02, hw = W / 2;
-      bx(-hw + 0.01, hw - 0.01, 0, dp - 0.02, 0.42, 0.8, mat("#3c4045", 0.5));
+    if (style >= 1) {
+      var blackTop = style === 2, gm = blackTop ? mat("#f3f3f0", 0.2) : mat("#6b7076", 0.25), top = blackTop ? mat("#17181a", 0.2) : mat("#eceae5", 0.3), dp = D - 0.02, hw = W / 2;
+      bx(-hw + 0.01, hw - 0.01, 0, dp - 0.02, 0.42, 0.8, mat(blackTop ? "#8d9093" : "#3c4045", 0.5));
       bx(-hw, hw, 0.01, dp, 0.42, 0.604, gm, 0.006); bx(-hw, hw, 0.01, dp, 0.616, 0.8, gm, 0.006);            // two handle-less drawers
       bx(-hw - 0.01, hw + 0.01, 0, D, 0.8, 0.83, top, 0.006);                                                 // stone top
       var bw = Math.min(0.24, hw - 0.06), cx = -Math.min(0.08, hw - bw - 0.03), cu = D * 0.55;
-      cyl(cx, B - cu, bw, 0.16, 0.83, 0.95, wh); cyl(cx, B - cu, bw - 0.02, 0.14, 0.951, 0.954, bowl);        // countertop bowl
-      cyl(cx, B - 0.06, 0.016, 0.016, 0.83, 1.1, STEEL()); bx(cx - 0.014, cx + 0.014, 0.06, 0.2, 1.075, 1.1, STEEL());   // tall mixer
+      if (blackTop) { cx = 0; bw = Math.min(0.25, hw - 0.06); bx(-hw - 0.01, hw + 0.01, 0, 0.02, 0.83, 0.9, top); bx(cx - bw, cx + bw, cu - 0.18, cu + 0.18, 0.83, 0.96, wh, 0.03); bx(cx - bw + 0.025, cx + bw - 0.025, cu - 0.155, cu + 0.155, 0.958, 0.963, bowl, 0.002); }   // upstand and rectangular bowl
+      else { cyl(cx, B - cu, bw, 0.16, 0.83, 0.95, wh); cyl(cx, B - cu, bw - 0.02, 0.14, 0.951, 0.954, bowl); }       // countertop bowl
+      cyl(cx, B - 0.06, 0.016, 0.016, 0.83, 1.1, STEEL()); bx(cx - 0.014, cx + 0.014, 0.06, 0.2, 1.075, 1.1, STEEL()); if (blackTop) cx = hw - 0.2;   // tall mixer
       cyl(hw - 0.09, B - 0.12, 0.03, 0.03, 0.83, 0.92, mat("#b8924a", 0.3, 0.8));                             // brass cup
-      round(0.33, 0.33, 1.5, 0.012, 0.024, mat("#f6f1e4", 0.3)); round(0.3, 0.3, 1.5, 0.02, 0.03, MIRROR());  // round mirror with a light rim
+      if (blackTop) { round(0.4, 0.4, 1.58, 0.02, 0.04, blk); round(0.37, 0.37, 1.58, 0.03, 0.045, MIRROR()); }  // big round mirror in a black frame
+      else { round(0.33, 0.33, 1.5, 0.012, 0.024, mat("#f6f1e4", 0.3)); round(0.3, 0.3, 1.5, 0.02, 0.03, MIRROR()); }  // round mirror with a light rim
     } else {
       var bw2 = Math.min(0.27, W / 2 - 0.02), bd = Math.min(0.42, D);
       bx(-bw2, bw2, 0, bd, 0.68, 0.85, wh, 0.035); bx(-bw2 + 0.04, bw2 - 0.04, 0.09, bd - 0.04, 0.848, 0.853, bowl, 0.002);   // wall-hung basin
@@ -441,6 +448,22 @@ P.towelrail = function (it) {   // wall-mounted double towel rail with a bath to
     var t1 = mat("#8fa6a0", 0.95), t2 = mat("#e9e4d8", 0.95);
     box(-hw + 0.06, B - 0.096, -hw + 0.06 + W * 0.5, B - 0.084, 0.72, 1.262, t1, 0.005); box(-hw + 0.06, B - 0.078, -hw + 0.06 + W * 0.5, B - 0.066, 0.9, 1.262, t1, 0.005);
     box(hw - 0.06 - W * 0.3, B - 0.066, hw - 0.06, B - 0.054, 0.68, 0.962, t2, 0.005); box(hw - 0.06 - W * 0.3, B - 0.048, hw - 0.06, B - 0.036, 0.78, 0.962, t2, 0.005);
+  });
+};
+function mopBucket(B, bw, u) {   // slim rectangular mop bucket with a wringer, in a piece's local frame: against the wall plane B, u metres off it
+  box(-bw, B - u - 0.2, bw, B - u, 0, 0.28, mat("#5f86b3", 0.5), 0.02); box(-bw + 0.015, B - u - 0.185, bw - 0.015, B - u - 0.015, 0.278, 0.283, mat("#2f4763", 0.6)); box(bw - 0.14, B - u - 0.185, bw - 0.015, B - u - 0.015, 0.24, 0.3, mat("#d9dde0", 0.5), 0.01);
+}
+P.tools = function (it) {   // wall rail with clips holding a mop and a floor squeegee; optionally a slim bucket on the floor below (the rail then sits higher)
+  this.local(it, this.front(it), function (W, D) {
+    var B = D / 2, st = STEEL(), hw = W / 2, blk = mat("#1c1d1f", 0.5), hd = mat("#d8a23a", 0.5), up = it.bucket === 1 ? 0.3 : 0;
+    box(-hw, B - 0.02, hw, B, 1.5 + up, 1.54 + up, st, 0.004);
+    [-hw * 0.5, hw * 0.5].forEach(function (x, i) {
+      box(x - 0.025, B - 0.07, x + 0.025, B - 0.02, 1.5 + up, 1.54 + up, blk, 0.006);
+      cyl(x, B - 0.05, 0.011, 0.011, (i ? 0.3 : 0.2) + up, 1.62 + up, i ? hd : st);
+      if (i) { box(x - 0.012, B - 0.062, x + 0.012, B - 0.038, 0.24 + up, 0.32 + up, blk); box(x - Math.min(0.17, hw * 0.48), B - 0.066, x + Math.min(0.17, hw * 0.48), B - 0.034, 0.2 + up, 0.25 + up, blk, 0.004); }   // squeegee blade
+      else { cyl(x, B - 0.05, 0.03, 0.03, 0.2 + up, 0.26 + up, mat("#3f6fa8", 0.5)); cyl(x, B - 0.05, 0.06, 0.045, 0.03 + up, 0.2 + up, mat("#e6e2d6", 1)); }                                           // mop head
+    });
+    if (it.bucket === 1) mopBucket(B, Math.min(0.18, hw - 0.01), 0.01);
   });
 };
 P.tub = function (it) {
@@ -466,7 +489,7 @@ P.niche = function (it) {   // what sits in a wall recess (the recess itself is 
 };
 P.wallshelf = function (it) { var r = this.rect(it); rbox(r, 1.42, 1.45, WOOD()); books(inset(r, 0.02), 1.45, 0.6); };
 
-var KEYS = [["towel rail", "towelrail"], ["shower curtain", "railcurtain"], ["wall niche", "niche"], ["organic mirror", "blobmirror"], ["display cabinet", "vitrine"], ["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
+var KEYS = [["cleaning tools", "tools"], ["towel rail", "towelrail"], ["shower curtain", "railcurtain"], ["wall niche", "niche"], ["organic mirror", "blobmirror"], ["display cabinet", "vitrine"], ["tilting shoe", "shoecab"], ["wall hooks", "hooks"], ["oval mirror", "ovalmirror"], ["storage bench", "sbench"], ["dressing", "dressing"], ["curved sofa", "curvedsofa"], ["tv on", "tv"], ["wall tv", "tv"], ["mirror", "mirror"], ["nightstand", "nightstand"], ["wardrobe", "wardrobe"], ["wall shelf", "wallshelf"], ["bookcase", "shelving"], ["library", "shelving"],
   ["desk chair", "deskchair"], ["dining chairs", "chair"], ["stool", "stool"], ["desk", "desk"], ["sofa", "sofa"], ["armchair", "armchair"], ["bench", "bench"], ["dressing", "dressing"],
   ["coffee table", "coffee"], ["side table", "side"], ["dining table", "dining"], ["tv shelf", "cabinet"], ["sideboard", "cabinet"], ["cabinet", "cabinet"], ["console", "cabinet"], ["plant", "plant"],
   ["washing machine", "wm"], ["worktop", "worktop"], ["breakfast bar", "bar"], ["sink", "sink"], ["cooker", "cooker"], ["fridge", "fridge"], ["chest", "chest"], ["freezer", "freezer"],
@@ -479,7 +502,7 @@ P.kind = function (it) {
 P.buildItem = function (it0) {
   var it = Object.assign({}, it0), k = this.kind(it), r = this.rect(it), s = it.s || "", nums = s.match(/\d+/g) || [];
   if (it.n) this.prevname = it.n.toLowerCase(); this.prev = k;
-  if (this.flags && (k === "sofa" || k === "armchair" || k === "curvedsofa" || k === "vanity" || k === "toilet")) Object.assign(it, this.flags);
+  if (this.flags && (k === "sofa" || k === "armchair" || k === "curvedsofa" || k === "vanity" || k === "toilet" || k === "tools")) Object.assign(it, this.flags);
   if (s.split("×").length === 3 && !/^[62] ×/.test(s)) it.H = +nums[2] / 100;
   switch (k) {
     case "rug": var rm = mat(pick(["#b9a98c", "#9aa7a0", "#c2b2a0"]), 1), rg = it.r ? cyl((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w / 2, it.d / 2, 0.002, 0.014, rm) : rbox(r, 0.002, 0.014, rm); rg.castShadow = false; break;
@@ -492,7 +515,7 @@ P.buildItem = function (it0) {
     case "plant": this.plantAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, it.w * 0.4); break;
     case "worktop": this.worktop(it); break; case "bar": this.bar(it); break; case "sink": this.sink(it); break; case "wm": this.wm(it); break; case "cooker": this.cooker(it); break;
     case "fridge": this.tall(it, 1.85, mat("#aeb4b8", 0.35, 0.8)); break; case "freezer": this.tall(it, 1.7, WHITE()); break; case "chest": this.chest(it); break;
-    case "shower": this.shower(it); break; case "toilet": this.toilet(it); break; case "vanity": this.vanity(it); break; case "tub": this.tub(it); break; case "niche": this.niche(it); break; case "railcurtain": break; case "towelrail": this.towelrail(it); break;
+    case "shower": this.shower(it); break; case "toilet": this.toilet(it); break; case "vanity": this.vanity(it); break; case "tub": this.tub(it); break; case "niche": this.niche(it); break; case "railcurtain": break; case "towelrail": this.towelrail(it); break; case "tools": this.tools(it); break;
     default: rbox(r, 0, 0.6, WOOD());
   }
 };
