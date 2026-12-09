@@ -154,8 +154,8 @@ var doorState = {};   // doors opened or closed one by one, by tapping them
 function stepDoors(dt) {
   var moved = false;
   built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p, di) {
-    var d = p.userData.door, dk = b.room.id + ":" + di, target = (doorState[dk] != null ? doorState[dk] : doorsOpen) ? 1 : 0; d.key = dk;
-    if (walking) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
+    var d = p.userData.door, dk = b.room.id + ":" + di, target = (doorState[dk] != null ? doorState[dk] : (doorsOpen && !d.manual)) ? 1 : 0; d.key = dk;
+    if (walking && !d.manual) { tmpV.copy(d.center); b.group.localToWorld(tmpV); target = Math.hypot(tmpV.x - camera.position.x, tmpV.z - camera.position.z) < 1.5 ? 1 : 0; }
     if (!d.seen && !walking) { d.seen = 1; if (target) d.t = 0.999; }   // a rebuilt door starts where it was left
     if (d.t !== target) { d.t = Math.max(0, Math.min(1, d.t + (target > d.t ? 1 : -1) * dt * 1.8)); var e = d.t * d.t * (3 - 2 * d.t); p.rotation.y = d.base + d.delta * e; if (d.apply) d.apply(e); moved = true; }
   }); });
@@ -320,7 +320,7 @@ function tapAt(x, y, held) {   // held: a long press or a right-click
   built.forEach(function (b) { (b.group.userData.doors || []).forEach(function (p, di) { p.userData.door.key = b.room.id + ":" + di; }); });   // doors are named here too, in case no frame has run since the last rebuild
   var res = pickAt(x, y);
   if (held && res && res.door && res.door.curtain && res.door.key) { var st = document.querySelector(".stage").getBoundingClientRect(); menuCtx = { curtain: res.door.key, x: x - st.left, y: y - st.top }; menu.hidden = false; tip.hidden = true; drawMenu(); return; }
-  if (res && res.door) { var k = res.door.key; if (k) { doorState[k] = !(doorState[k] != null ? doorState[k] : doorsOpen); draw(); } closeMenu(); return; }
+  if (res && res.door) { var k = res.door.key; if (k) { doorState[k] = !(doorState[k] != null ? doorState[k] : (doorsOpen && !res.door.manual)); draw(); } closeMenu(); return; }
   if (res && res.item && res.room) openMenu(res, x, y);
   else if (res && res.wall && res.room && menu.hidden) { var sw = document.querySelector(".stage").getBoundingClientRect(); menuCtx = { wall: res.room.id, x: x - sw.left, y: y - sw.top }; menu.hidden = false; tip.hidden = true; drawMenu(); }
   else closeMenu();

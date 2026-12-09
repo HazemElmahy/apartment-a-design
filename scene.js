@@ -409,7 +409,7 @@ P.toilet = function (it) {   // simple close-coupled toilet: cistern on the wall
   }
 };
 P.vanity = function (it) {   // vstyle 1: wall-hung drawer unit with a countertop bowl and round mirror; otherwise a plain wall-hung basin, shelf and mirror
-  var style = it.vstyle || 0;
+  var style = it.vstyle || 0, self = this; this.openers = this.openers || [];
   this.local(it, this.front(it), function (W, D) {
     var B = D / 2, blk = mat("#1c1d1f", 0.4, 0.4), wh = WHITE(), bowl = mat("#dfe6e9", 0.15);
     function bx(x0, x1, u0, u1, z0, z1, m, bv) { return box(x0, B - u1, x1, B - u0, z0, z1, m, bv); }
@@ -418,7 +418,15 @@ P.vanity = function (it) {   // vstyle 1: wall-hung drawer unit with a counterto
     if (style >= 1) {
       var blackTop = style === 2, gm = blackTop ? mat("#f3f3f0", 0.2) : mat("#6b7076", 0.25), top = blackTop ? mat("#17181a", 0.2) : mat("#eceae5", 0.3), dp = D - 0.02, hw = W / 2;
       bx(-hw + 0.01, hw - 0.01, 0, dp - 0.02, 0.42, 0.8, mat(blackTop ? "#8d9093" : "#3c4045", 0.5));
-      bx(-hw, hw, 0.01, dp, 0.42, 0.604, gm, 0.006); bx(-hw, hw, 0.01, dp, 0.616, 0.8, gm, 0.006);            // two handle-less drawers
+      [[0.42, 0.604], [0.616, 0.8]].forEach(function (zz, di) {   // two handle-less drawers; each slides out when tapped
+        var G0 = G, dg = G = new THREE.Group(); G0.add(dg); var tm = mat("#e9e9e6", 0.5), z0 = zz[0], z1 = zz[1];
+        bx(-hw, hw, dp - 0.02, dp, z0, z1, gm, 0.006);                                                             // front
+        bx(-hw + 0.03, hw - 0.03, 0.06, dp - 0.02, z0 + 0.015, z0 + 0.027, tm);                                    // tray: bottom, sides, back
+        bx(-hw + 0.03, -hw + 0.042, 0.06, dp - 0.02, z0 + 0.015, z1 - 0.04, tm); bx(hw - 0.042, hw - 0.03, 0.06, dp - 0.02, z0 + 0.015, z1 - 0.04, tm); bx(-hw + 0.03, hw - 0.03, 0.06, 0.072, z0 + 0.015, z1 - 0.04, tm);
+        if (di) { bx(-hw + 0.07, -hw + 0.07 + Math.min(0.3, W * 0.35), 0.1, dp - 0.06, z0 + 0.027, z0 + 0.1, mat("#8fa6a0", 0.95), 0.02); cyl(hw - 0.12, B - dp / 2, 0.035, 0.035, z0 + 0.027, z0 + 0.13, mat("#f2f0ea", 0.4)); }
+        else bx(-hw + 0.07, hw - 0.07, 0.1, dp - 0.06, z0 + 0.027, z0 + 0.09, mat("#e9e4d8", 0.95), 0.02);
+        dg.userData.door = { base: 0, delta: 0, t: 0, manual: true, center: new THREE.Vector3(0, 0.6, 0), apply: function (e) { dg.position.z = -(dp - 0.1) * e; } };
+        dg.userData.noCollide = true; self.openers.push(dg); G = G0; });
       bx(-hw - 0.01, hw + 0.01, 0, D, 0.8, 0.83, top, 0.006);                                                 // stone top
       var bw = Math.min(0.24, hw - 0.06), cx = -Math.min(0.08, hw - bw - 0.03), cu = D * 0.55;
       if (blackTop) { cx = 0; bw = Math.min(0.25, hw - 0.06); bx(-hw - 0.01, hw + 0.01, 0, 0.02, 0.83, 0.9, top); bx(cx - bw, cx + bw, cu - 0.18, cu + 0.18, 0.83, 0.96, wh, 0.03); bx(cx - bw + 0.025, cx + bw - 0.025, cu - 0.155, cu + 0.155, 0.958, 0.963, bowl, 0.002); }   // upstand and rectangular bowl
@@ -686,7 +694,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   opt.items.forEach(function (it) {
     G = new THREE.Group(); if (it.n) label = it; G.userData.item = it.n ? it : label; root.add(G); room.buildItem(it);
   });
-  root.userData.walls = walls; root.userData.doors = doors; return root;
+  root.userData.walls = walls; root.userData.doors = doors.concat(room.openers || []); return root;
 };
 SK.box = function (group, x0, y0, x1, y1, z0, z1, m) { G = group; return box(x0, y0, x1, y1, z0, z1, m); };
 SK.mat = mat; SK.wallMat = WALL;
