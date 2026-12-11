@@ -126,7 +126,9 @@ details>*+*{margin-top:8px}
 #aim span { position: absolute; left: 50%; top: 100%; margin-top: 8px; transform: translateX(-50%); white-space: nowrap; font-size: 12px; color: #fff; background: rgba(16, 24, 26, .8); padding: 2px 8px; border-radius: 999px; }
 #aim span:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { #aim i { transition: none; } }
-.dpad{grid-template-columns:52px repeat(3,52px)}
+.dpad{grid-template-columns:repeat(5,50px)}
+.dpad .jmp{grid-column:5;grid-row:1}
+.dpad .crh{grid-column:5;grid-row:2}
 .dpad .use{grid-column:1;grid-row:1;font-size:18px;background:var(--accent);color:var(--accent-ink)}
 .dpad .chg{grid-column:1;grid-row:2;font-size:18px}
 .dpad{bottom:66px}
@@ -148,3 +150,13 @@ details>*+*{margin-top:8px}
 #info span{font-family:ui-monospace,monospace;font-size:.74rem;opacity:.85}
 #info small{font-size:.74rem;opacity:.8}
 #info em{font-style:normal;font-size:.76rem;color:#8fe0d4;margin-top:2px}
+
+.timebox{display:flex;align-items:center;gap:8px;font:500 .9rem var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 13px}
+.timebox[hidden]{display:none}
+.timebox span{font-variant-numeric:tabular-nums;white-space:nowrap}
+.timebox input{width:120px;accent-color:var(--accent)}
+
+body.immerse header,body.immerse aside{display:none}
+body.immerse main{grid-template-columns:minmax(0,1fr)}
+body.immerse{height:100vh;height:100dvh}
+body.immerse .stage{height:auto}
