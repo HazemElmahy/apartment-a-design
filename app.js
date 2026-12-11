@@ -149,7 +149,7 @@ function label(text, x, y, z) {
   var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
   var s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true })); s.scale.set(3.6, 0.675, 1); s.position.set(x, z, y); s.renderOrder = 10; return s;
 }
-function build() { applyTints(); flying = []; held = null; setTimeout(function () { findMirrors(); world.traverse(function (o) { if (o.userData.remote && o.parent !== world) settle(o); }); }, 0);
+function build() { moving = null; setTimeout(function () { applyMoves(); if (walking) collect(); }, 0); applyTints(); flying = []; held = null; setTimeout(function () { findMirrors(); world.traverse(function (o) { if (o.userData.remote && o.parent !== world) settle(o); }); }, 0);
   clearWorld();
   if (ALL) {
     ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
@@ -160,12 +160,20 @@ function build() { applyTints(); flying = []; held = null; setTimeout(function (
       if (name) world.add(label(name, x - X0 + w / 2, y + d / 2, 3.1));
     }
     slab(15.81, 3.99, 2.1, 0.98, "tile", "Hall"); slab(10.19, 0.25, 2.75, 4.6, null, "Stairs", "#c9c6bf"); slab(15.81, 0.25, 2.1, 1.2, null, "Shaft", "#8f9499");
-    var bal = [[21.38, 5.1], [23.18, 5.53], [23.42, 6.88], [23.37, 8.25], [23.24, 8.92], [23.43, 10.03], [23.18, 10.67], [22.62, 11.09], [21.92, 11.15], [21.31, 10.83], [20.27, 11.07], [18.98, 11.12], [17.39, 10.95], [17.23, 9.7], [21.38, 9.7]];
-    var bf = SK.floorMesh(bal.map(function (p) { return [p[0] - X0, p[1]]; }), SK.floorMaterial("tile")); bf.position.y = -0.004; extra.add(bf); world.add(label("Balcony", 22.4 - X0, 8.0, 1.6));
-    // balcony parapet, 1.05 m high
-    var pm2 = SK.mat("#e3ded3", 0.9);
-    for (var i = 0; i < 12; i++) { var a = bal[i], b = bal[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy), me = new THREE.Mesh(new THREE.BoxGeometry(L + 0.1, 1.05, 0.1), pm2);
-      me.position.set((a[0] + b[0]) / 2 - X0, 0.525, (a[1] + b[1]) / 2); me.rotation.y = -Math.atan2(dy, dx); me.castShadow = me.receiveShadow = true; extra.add(me); }
+    // balcony: wraps the east and south sides of bedroom 2. Its parapet is one smooth curve that grows out of the master bedroom's outer wall at the top and meets the reception's outer corner at the bottom
+    var balC = [[22.98, 5.0], [23.2, 5.6], [23.42, 6.88], [23.37, 8.25], [23.24, 8.92], [23.43, 10.03], [23.18, 10.67], [22.62, 11.09], [21.92, 11.15], [21.31, 10.83], [20.27, 11.07], [18.98, 11.12], [17.9, 10.98], [17.26, 10.82]];
+    var bcv = new THREE.CatmullRomCurve3(balC.map(function (p) { return new THREE.Vector3(p[0] - X0, 0, p[1]); }), false, "centripetal"), bsp = bcv.getSpacedPoints(160), PT = 0.1;
+    var bal = bsp.map(function (p) { return [p.x, p.z]; }).concat([[17.26 - X0, 9.7], [21.38 - X0, 9.7], [21.38 - X0, 5.0]]);
+    var bf = SK.floorMesh(bal, SK.floorMaterial("tile")); bf.position.y = -0.004; extra.add(bf); world.add(label("Balcony", 22.4 - X0, 8.0, 1.6));
+    // parapet, 1.05 m high: a smooth ribbon to look at, and short unseen blocks along it to stop you walking through
+    var pm2 = SK.mat("#e3ded3", 0.9).clone(); pm2.side = THREE.DoubleSide;
+    var nrm = bsp.map(function (p, k) { var q0 = bsp[Math.max(0, k - 1)], q1 = bsp[Math.min(bsp.length - 1, k + 1)], dx = q1.x - q0.x, dz = q1.z - q0.z, l = Math.hypot(dx, dz) || 1; return [-dz / l, dx / l]; });
+    var psh = new THREE.Shape(); bsp.forEach(function (p, k) { var x = p.x + nrm[k][0] * PT / 2, z = p.z + nrm[k][1] * PT / 2; if (k) psh.lineTo(x, -z); else psh.moveTo(x, -z); });
+    for (var k = bsp.length - 1; k >= 0; k--) psh.lineTo(bsp[k].x - nrm[k][0] * PT / 2, -(bsp[k].z - nrm[k][1] * PT / 2));
+    var pgeo = new THREE.ExtrudeGeometry(psh, { depth: 1.05, bevelEnabled: false, curveSegments: 1 }); pgeo.rotateX(-Math.PI / 2); pgeo.computeVertexNormals();
+    var pme = new THREE.Mesh(pgeo, pm2); pme.castShadow = pme.receiveShadow = true; pme.userData.noCollide = true; extra.add(pme);
+    for (var i = 0; i + 4 < bsp.length + 3; i += 4) { var a = bsp[i], b = bsp[Math.min(bsp.length - 1, i + 4)], dx = b.x - a.x, dy = b.z - a.z, L = Math.hypot(dx, dy); if (L < 0.01) continue; var me = new THREE.Mesh(new THREE.BoxGeometry(L, 1.05, 0.1), pm2);
+      me.position.set((a.x + b.x) / 2, 0.525, (a.z + b.z) / 2); me.rotation.y = -Math.atan2(dy, dx); me.visible = false; me.raycast = function () {}; extra.add(me); }
     center.set((23.45 - X0) / 2, 0.6, 5.6); radius = 9.2;
   } else {
     var r = ROOMS.filter(function (q) { return q.id === page; })[0], g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); world.add(g); built.push({ room: r, group: g });
@@ -184,6 +192,53 @@ function updateHidden() {
   extraCeil.forEach(function (c) { c.visible = walking; });
   built.forEach(function (b) { if (b.group.userData.ceiling) b.group.userData.ceiling.visible = walking; if (b.group.userData.cdeco) b.group.userData.cdeco.visible = walking; var w = b.group.userData.walls; for (var s in w) w[s].visible = walking || lowWalls || !hideNear || top || (NORM[s][0] * dx + NORM[s][1] * dz) < 0.3; });
 }
+// ---- moving furniture in walk mode: G picks a piece up, it then travels and turns with you, G or E sets it down. Offsets are kept per room and piece
+var moved = {}, moving = null;
+try { moved = JSON.parse(localStorage.getItem(KEY + "-moved") || "{}") || {}; } catch (e) {}
+function moveKey(it) { return it._id + "@" + it.x + "," + it.y; }
+function pieceMid(it) { return [it.x + (it.w || 0) / 2, it.y + (it.d || 0) / 2]; }
+function placePiece(g, m) { var c = pieceMid(g.userData.piece), cs = Math.cos(m[2]), sn = Math.sin(m[2]); g.rotation.y = m[2]; g.position.set(c[0] + m[0] - (c[0] * cs + c[1] * sn), 0, c[1] + m[1] - (-c[0] * sn + c[1] * cs)); }
+function applyMoves() { built.forEach(function (b) { var mm = moved[b.room.id]; if (!mm) return; b.group.children.forEach(function (g) { var it = g.userData.piece; if (it && it._id && mm[moveKey(it)]) placePiece(g, mm[moveKey(it)]); }); }); }
+function aimYaw() { var d = camera.getWorldDirection(new THREE.Vector3()); return Math.atan2(d.x, d.z); }
+function pieceOf(res) { return res && res.obj && res.obj.userData.piece && res.obj.userData.piece._id && res.room ? res.obj : null; }
+// Collision while carrying: every piece is a turned rectangle on the floor with a height range and a rough weight. The carried piece slides along walls and columns,
+// shoves lighter pieces out of its way, and is stopped by heavier ones (and so are you, since you are holding it). Turning it is checked the same way.
+function pieceMass(it, name) { var ar = (it.w || 0) * (it.d || 0), c = it.c;
+  if (/\bwall\b|fitted|wardrobe|\bTV\b|mirror|kitchen|counter|fridge|freezer|cooker|oven|sink|toilet|bath|shower|basin|washing|vitrine|bookcase/i.test(name || "")) return 500;
+  return c === "seat" ? (ar < 0.45 ? 8 : 45 * ar + 20) : c === "table" ? 25 * ar + 8 : c === "sleep" ? 90 : c === "store" ? 60 * ar + 25 : 30 * ar + 10; }
+function pieceInfo(g, room, m) { var it = g.userData.piece, bb = new THREE.Box3().setFromObject(g), c = pieceMid(it), nm = (g.userData.item || it).n || "";
+  var p = { g: g, it: it, m: m, c: c, hw: (it.w || 0) / 2, hd: (it.d || 0) / 2, y0: bb.min.y, y1: bb.max.y, mass: pieceMass(it, nm), table: it.c === "table" || it.t === "Table", seat: it.c === "seat" }, e = pieceExt(p), x = c[0] + m[0], z = c[1] + m[1];
+  p.b = [Math.min(0, x - e[0]), Math.min(0, z - e[1]), Math.max(room.W, x + e[0]), Math.max(room.D + (room.bow ? room.bow.rise : 0), z + e[1])]; return p; }
+function pieceExt(p) { var cs = Math.abs(Math.cos(p.m[2])), sn = Math.abs(Math.sin(p.m[2])); return [p.hw * cs + p.hd * sn, p.hw * sn + p.hd * cs]; }
+function wallFix(p) { var e = pieceExt(p), x = p.c[0] + p.m[0], z = p.c[1] + p.m[1]; return [Math.max(p.b[0] - (x - e[0]), 0) + Math.min(p.b[2] - (x + e[0]), 0), Math.max(p.b[1] - (z - e[1]), 0) + Math.min(p.b[3] - (z + e[1]), 0)]; }
+function pieceHit(p, q) {   // null, or the shortest shift that would move q clear of p
+  if (!(p.y0 < q.y1 - 0.02 && q.y0 < p.y1 - 0.02)) return null; var tuck = (p.table && q.seat) || (q.table && p.seat), best = null, bo = 1e9;
+  var H = function (o) { var s = tuck && o.table ? 0.3 : 0; return [Math.max(0.08, o.hw - s), Math.max(0.08, o.hd - s)]; }, hp = H(p), hq = H(q);   // a chair may slide part-way under a table
+  var A = function (o) { var cs = Math.cos(o.m[2]), sn = Math.sin(o.m[2]); return [[cs, -sn], [sn, cs]]; }, ap = A(p), aq = A(q), dx = q.c[0] + q.m[0] - p.c[0] - p.m[0], dz = q.c[1] + q.m[1] - p.c[1] - p.m[1], ax = ap.concat(aq);
+  for (var k = 0; k < 4; k++) { var n = ax[k], R = function (o, h, a2) { return h[0] * Math.abs(a2[0][0] * n[0] + a2[0][1] * n[1]) + h[1] * Math.abs(a2[1][0] * n[0] + a2[1][1] * n[1]); }, d = dx * n[0] + dz * n[1], ov = R(p, hp, ap) + R(q, hq, aq) - Math.abs(d);
+    if (ov <= 0.001) return null; if (ov < bo) { bo = ov; var sg = d < 0 ? -1 : 1; best = [n[0] * ov * sg, n[1] * ov * sg]; } }
+  return best; }
+function moveStart(res) { var g = pieceOf(res); if (!g || held || sitting) return false; var it = g.userData.piece, room = res.room, rid = room.id, mm = moved[rid] = moved[rid] || {}, m = (mm[moveKey(it)] || [0, 0, 0]).slice(), bg = null; built.forEach(function (b) { if (b.room === room) bg = b.group; });
+  var c = pieceMid(it), wx = bg.position.x + c[0] + m[0], wz = bg.position.z + c[1] + m[1], ph = aimYaw(), dx = wx - camera.position.x, dz = wz - camera.position.z, f = dx * Math.sin(ph) + dz * Math.cos(ph), rt = dx * Math.cos(ph) - dz * Math.sin(ph);
+  var me = pieceInfo(g, room, m), others = []; bg.children.forEach(function (o) { var t = o.userData.piece; if (!t || !t._id || o === g || !o.visible || !(t.w > 0 && t.d > 0)) return; var p = pieceInfo(o, room, (mm[moveKey(t)] || [0, 0, 0]).slice()); if (p.y1 < 0.08) return; others.push(p); });   // rugs and other flat things never block
+  (room.cols || []).forEach(function (cl) { others.push({ fixed: true, it: {}, m: [0, 0, 0], c: [cl[0] + cl[2] / 2, cl[1] + cl[3] / 2], hw: cl[2] / 2, hd: cl[3] / 2, y0: 0, y1: 2.8, mass: 1e9 }); });
+  var all = [me].concat(others); all.forEach(function (p, i) { p.i = i; p.skip = {}; }); all.forEach(function (p) { all.forEach(function (q) { if (p.i < q.i && pieceHit(p, q)) p.skip[q.i] = q.skip[p.i] = 1; }); });   // pieces that already overlap (a TV above its shelf) are left alone
+  moving = { g: g, it: it, rid: rid, bg: bg, m: m, f: Math.max(0.45, f), r: rt, ph0: ph, ry0: m[2], me: me, others: others, last: m.slice(), pushed: [] }; g.userData.noCollide = true; collect(); draw(); return true; }
+function movePush(q, B, v) { var old = B.m.slice(); B.m[0] += v[0] * 1.02; B.m[1] += v[1] * 1.02; var wf = wallFix(B), ok = Math.abs(wf[0]) + Math.abs(wf[1]) < 1e-4;
+  if (ok) for (var k = 0; k < q.others.length; k++) { var C = q.others[k]; if (C !== B && !B.skip[C.i] && pieceHit(B, C)) { ok = false; break; } }
+  if (!ok) { B.m[0] = old[0]; B.m[1] = old[1]; return false; } placePiece(B.g, B.m); if (q.pushed.indexOf(B) < 0) q.pushed.push(B); return true; }
+function moveStep() { if (!moving) return; var q = moving, A = q.me, ph = aimYaw(), c = pieceMid(q.it), wx = camera.position.x + q.f * Math.sin(ph) + q.r * Math.cos(ph), wz = camera.position.z + q.f * Math.cos(ph) - q.r * Math.sin(ph), k, it2, v;
+  var want = [wx - q.bg.position.x - c[0], wz - q.bg.position.z - c[1], q.ry0 + ph - q.ph0]; q.m[0] = want[0]; q.m[1] = want[1]; q.m[2] = want[2];
+  for (it2 = 0; it2 < 4; it2++) { v = wallFix(A); q.m[0] += v[0]; q.m[1] += v[1];
+    for (k = 0; k < q.others.length; k++) { var B = q.others[k]; if (A.skip[B.i]) continue; v = pieceHit(A, B); if (!v) continue;
+      if (!B.fixed && B.mass < 200 && B.mass <= A.mass && movePush(q, B, v)) continue; q.m[0] -= v[0]; q.m[1] -= v[1]; } }
+  var bad = false; v = wallFix(A); if (Math.abs(v[0]) + Math.abs(v[1]) > 0.002) bad = true; for (k = 0; k < q.others.length && !bad; k++) { v = !A.skip[q.others[k].i] && pieceHit(A, q.others[k]); if (v && Math.abs(v[0]) + Math.abs(v[1]) > 0.004) bad = true; }
+  if (bad) { q.m[0] = q.last[0]; q.m[1] = q.last[1]; q.m[2] = q.last[2]; q.ry0 = q.m[2] - ph + q.ph0; }   // wedged: stay where it last fitted, and do not let it turn either
+  var nx = camera.position.x + q.m[0] - want[0], nz = camera.position.z + q.m[1] - want[1]; if (free(nx, nz)) { camera.position.x = nx; camera.position.z = nz; } else { q.f = Math.max(0.45, q.f - Math.hypot(q.m[0] - want[0], q.m[1] - want[1])); }   // you are holding it: what stops the piece stops you
+  q.last = q.m.slice(); placePiece(q.g, q.m); draw(); }
+function moveEnd() { if (!moving) return; var q = moving, rd = function (m) { return m.map(function (x) { return Math.round(x * 1000) / 1000; }); }; moving = null; delete q.g.userData.noCollide; moved[q.rid][moveKey(q.it)] = rd(q.m); q.pushed.forEach(function (B) { moved[q.rid][moveKey(B.it)] = rd(B.m); });
+  try { localStorage.setItem(KEY + "-moved", JSON.stringify(moved)); } catch (e) {} toolbarState(); collect(); world.children.slice().forEach(function (o) { if (o.userData.prop && o !== held) settle(o); }); draw(); }
+function moveReset(rid, it) { if (moved[rid]) { if (it) delete moved[rid][moveKey(it)]; else delete moved[rid]; } try { localStorage.setItem(KEY + "-moved", JSON.stringify(moved)); } catch (e) {} build(); }
 var extraCeil = [], dirty = true, walking = false, doorsOpen = false, keys = {}, yaw = 0, pitch = 0, colliders = [], lastT = 0, RAD = 0.22;
 function draw() { dirty = true; }
 function collect() {
@@ -276,7 +331,8 @@ function stepProps(dt) {
 function sitAt() {   // X: sit on the seat you are aiming at, or stand up again; works with something in your hand
   if (sitting) { standUp(); return true; } var ap = aimPoint(), res = pickAt(ap[0], ap[1]); if (!canSit(res) || (res.door && res.door.key)) return false; sitOn(res); return true;
 }
-function useAt(x, y) { if (held && TOUCH && !tvMenu && !sitting) { var rs = pickAt(x, y); if (canSit(rs) && !rs.door) { sitOn(rs); return true; } }   // on a phone the one use button also sits while you hold something
+function useAt(x, y) { if (moving) { moveEnd(); return true; }
+  if (held && TOUCH && !tvMenu && !sitting) { var rs = pickAt(x, y); if (canSit(rs) && !rs.door) { sitOn(rs); return true; } }   // on a phone the one use button also sits while you hold something
   if (held && held.userData.remote) { if (tvMenu) tvChoose(); else tvRemote(); return true; } if (held) { throwHeld(); return true; } var res = pickAt(x, y); if (res && res.prop && res.dist <= REACH) { grab(res.prop); return true; } var d = res && res.dist <= REACH ? res.door : null; if ((!d || !d.key) && walking && !sitting && canSit(res)) { sitOn(res); return true; } if (!d || !d.key) return false; doorState[d.key] = !(doorState[d.key] != null ? doorState[d.key] : d.t > 0.5); if (d.lamp) { applyLight(); toolbarState(); } draw(); return true; }
 var SIDES = { N: "North", S: "South", E: "East", W: "West" };
 function describe(res, floorToo) {   // name, size and finish of the door, wall or floor being looked at
@@ -316,6 +372,7 @@ function updateAim(now) {
   var aimItem = res && res.room && res.dist <= REACH + 2 && (res.item || res.owner) ? 1 : 0, ku = TOUCH ? "\u25CF" : "E", kc = TOUCH ? "\u270E" : "F";
   var near = res && res.room && res.dist <= REACH + 2, woodDoor = near && !aimItem && res.door && res.door.meta && res.door.meta.wood, surf = near && !aimItem && !res.door && (res.wall || res.floor || res.ceil), meta = aimItem ? "" : describe(res, true);
   var canGrab = !held && res && res.prop && res.dist <= REACH, ai = aimItem ? (res.item || res.owner) : null, sitOk = !canGrab && !aimDoor && !sitting && canSit(res), kx = TOUCH ? ku : "X", kp = TOUCH ? "\u270E" : "Q", keysTxt = held && held.userData.remote ? (tvMenu ? (TOUCH ? "\u25B2\u25BC" : "W S") + " choose \u00B7 " + ku + " play \u00B7 " + (TOUCH ? "" : "R close") : ku + " TV on/off \u00B7 " + (TOUCH ? "" : "R TV menu \u00B7 ") + kp + " put down") : held ? ku + " throw \u00B7 " + kp + " put down" : canGrab ? ku + " pick up" : sitOk ? kx + " sit \u00B7 " + kc + " change" : aimDoor && (aimItem || woodDoor) ? ku + (aimDoor.sw ? " switch \u00B7 " : " open \u00B7 ") + kc + " change" : aimDoor ? ku + (aimDoor.lamp || aimDoor.sw ? " switch" : " open") : (aimItem || surf) ? kc + " change" : "";
+  if (moving) keysTxt = (TOUCH ? ku : "G or E") + " set down" + (TOUCH ? "" : " \u00B7 R turn"); else if (!held && !TOUCH && aimItem && pieceOf(res) && res.dist <= REACH + 1) keysTxt = (keysTxt ? keysTxt + " \u00B7 " : "") + "G move" + ((moved[res.room.id] || {})[moveKey(pieceOf(res).userData.piece)] ? " \u00B7 \u232B put back" : "");
   if (held && sitOk && !tvMenu) keysTxt = kx + " sit \u00B7 " + keysTxt;
   if (sitting && !keysTxt) keysTxt = TOUCH ? "\u25B2 to stand up" : "W or X to stand up";
   aim.classList.toggle("on", !!aimDoor || !!canGrab || sitOk); aim.lastChild.textContent = menu.hidden ? keysTxt : "";
@@ -360,7 +417,7 @@ function poseAvatar(dt, moved) {
 function sitOn(res) {   // sit where you aimed on a chair, sofa or bed; moving stands you up again where you were
   var it = res.item, bb = new THREE.Box3().setFromObject(res.obj), mx = Math.min(0.3, (bb.max.x - bb.min.x) / 2 - 0.02), mz = Math.min(0.3, (bb.max.z - bb.min.z) / 2 - 0.02);
   var px = Math.max(bb.min.x + mx, Math.min(bb.max.x - mx, res.point.x)), pz = Math.max(bb.min.z + mz, Math.min(bb.max.z - mz, res.point.z));
-  var seat = it.c === "sleep" ? 0.5 : /stool/i.test(it.n) ? 0.68 : 0.45, fc = res.obj.userData.face, ny = fc ? { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 }[fc] : yaw + Math.PI;   // face the way the seat faces; a bed or curved sofa: away from it, towards where you stood
+  var seat = it.c === "sleep" ? 0.5 : /stool/i.test(it.n) ? 0.68 : 0.45, fc = res.obj.userData.face, ny = fc ? { N: 0, S: Math.PI, E: -Math.PI / 2, W: Math.PI / 2 }[fc] + (res.obj.rotation.y || 0) : yaw + Math.PI;   // face the way the seat faces; a bed or curved sofa: away from it, towards where you stood
   if (bb.max.x - bb.min.x < 0.9 && bb.max.z - bb.min.z < 0.9) { px = (bb.min.x + bb.max.x) / 2; pz = (bb.min.z + bb.max.z) / 2; }   // a single chair: sit in its middle
   feet = 0; vy = 0; crouch = 0; crouchHold = false;
   sitting = { back: [camera.position.x, camera.position.z], eye: seat + 0.7, yaw: ny }; camera.position.x = px; camera.position.z = pz; yaw = ny; pitch = 0; keys = {};
@@ -404,7 +461,7 @@ function stepDoors(dt) {
 // so only the two nearest that face you are live; the rest keep their plain shiny finish.
 var mirrors = [], MIRMAX = 2, vcam = new THREE.PerspectiveCamera(), mN = new THREE.Vector3(), mP = new THREE.Vector3(), mV = new THREE.Vector3(), mT = new THREE.Vector3(), mQ = new THREE.Vector4(), mPl = new THREE.Plane(), mPl4 = new THREE.Vector4(), mRot = new THREE.Matrix4();
 function findMirrors() {
-  mirrors.forEach(function (m) { if (m.rt) m.rt.dispose(); if (m.sm) m.sm.dispose(); }); mirrors = [];
+  mirrors.forEach(function (m) { if (m.mesh.material === m.sm) m.mesh.material = m.base; if (m.rt) m.rt.dispose(); if (m.sm) m.sm.dispose(); }); mirrors = [];
   world.traverse(function (o) { var m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !m.userData || !m.userData.mirror) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); var bb = o.geometry.boundingBox, sz = bb.getSize(new THREE.Vector3()), ax = sz.x <= sz.y && sz.x <= sz.z ? "x" : sz.y <= sz.z ? "y" : "z";
     mirrors.push({ mesh: o, base: m, ax: ax, half: sz[ax] / 2, c: bb.getCenter(new THREE.Vector3()), tint: m.userData.tv ? m.userData.mirror : 0.92, rt: null, sm: null, live: false }); });
@@ -489,7 +546,7 @@ function tvRemote() {   // the remote control: T switches the nearest TV on or o
 }
 function loop(t) {
   var dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
-  tvNav(); if (walking) { stepWalk(dt); updateAim(t); dirty = true; if (t - walkUrlT > 800) { walkUrlT = t; var wk = [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(","); if (wk !== walkUrl) { walkUrl = wk; syncUrl(); } } }
+  tvNav(); if (walking) { stepWalk(dt); moveStep(); updateAim(t); dirty = true; if (t - walkUrlT > 800) { walkUrlT = t; var wk = [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(","); if (wk !== walkUrl) { walkUrl = wk; syncUrl(); } } }
   if (stepDoors(dt)) dirty = true;
   if (stepProps(dt)) dirty = true;
   if (walking && realLight) skyStep();
@@ -540,11 +597,11 @@ function startWalk() {
   var p = freeSpot(sx, sz); camera.position.set(p[0], 1.6, p[1]); yaw = Math.atan2(-(lx - p[0]), -(lz - p[1])); pitch = 0;
   camera.fov = 72; camera.near = 0.05; camera.updateProjectionMatrix(); toolbarState(); applyLight(); draw(); syncUrl();
 }
-function stopWalk() {
+function stopWalk() { moveEnd();
   walking = false; sitting = null; feet = 0; vy = 0; crouch = 0; crouchHold = false; if (avatar) avatar.visible = false; controls.enabled = true; aim.hidden = true; info.hidden = true; if (document.pointerLockElement) document.exitPointerLock();
   camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); applyLight(); setView("3d"); syncUrl();
 }
-window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && e.code === "KeyX") sitAt(); if (walking && e.code === "KeyT") stepHour(e.shiftKey ? -1 : 1); if (walking && !e.repeat && e.code === "KeyV") setFull(!document.body.classList.contains("immerse")); if (walking && !e.repeat && e.code === "KeyQ") putDown(); if (walking && !e.repeat && e.code === "KeyR" && held && held.userData.remote) tvMenuSet(!tvMenu); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
+window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && e.code === "KeyG") { if (moving) moveEnd(); else { var apm = aimPoint(), rsm = pickAt(apm[0], apm[1]); if (rsm && rsm.dist <= REACH + 1) moveStart(rsm); } } if (walking && !moving && !e.repeat && e.code === "Backspace") { var apb = aimPoint(), rsb = pickAt(apb[0], apb[1]), gb = pieceOf(rsb); if (gb && (moved[rsb.room.id] || {})[moveKey(gb.userData.piece)]) { moveReset(rsb.room.id, gb.userData.piece); toolbarState(); } } if (walking && moving && e.code === "KeyR") { moving.ry0 += (e.shiftKey ? -1 : 1) * Math.PI / 12; } if (walking && !e.repeat && e.code === "KeyX") sitAt(); if (walking && e.code === "KeyT") stepHour(e.shiftKey ? -1 : 1); if (walking && !e.repeat && e.code === "KeyV") setFull(!document.body.classList.contains("immerse")); if (walking && !e.repeat && e.code === "KeyQ") putDown(); if (walking && !e.repeat && e.code === "KeyR" && held && held.userData.remote) tvMenuSet(!tvMenu); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
   if (walking && !e.repeat && e.code === "KeyF") { if (!menu.hidden) closeMenu(); else { var ac = aimPoint(); changeAt(ac[0], ac[1]); } } });
 window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 window.addEventListener("blur", function () { keys = {}; });
@@ -710,6 +767,8 @@ function drawMenu() {
   else {
     groups.forEach(function (a) { btn.push('<button type="button" class="rb" data-grp="' + a.key + '"><b>' + esc(a.def.title) + "</b><small>" + esc(a.cur.short || a.cur.name) + "</small></button>"); });
     if (it) { var tc = (tint[r.id] || {})[it._id] || 0; btn.push('<button type="button" class="rb" data-act="tint"><b>Colour</b><small>' + esc(TINTS[tc][0]) + "</small></button>"); }
+    if (it && walking) btn.push('<button type="button" class="rb" data-act="move"><b>Move</b><small>carry it, tap \u25CF to set down</small></button>');
+    if (it && (moved[r.id] || {})[moveKey(it)]) btn.push('<button type="button" class="rb" data-act="unmove">Put back in place</button>');
     if (it) btn.push('<button type="button" class="rb danger" data-act="remove">Remove</button>');
   }
   var title = lvl ? lvl.def.title : (it ? it.n : menuCtx.title), size = (!lvl && it && it.s) ? it.s + (/inch|Ø/.test(it.s) ? "" : " cm") : "";
@@ -770,6 +829,8 @@ menu.addEventListener("click", function (e) {
   if (b.hasAttribute("data-grp")) { menuCtx.level = b.getAttribute("data-grp"); drawMenu(); return; }
   if (act === "tint") { menuCtx.level = "__tint"; drawMenu(); wheelSync(); return; }
   if (b.hasAttribute("data-tc")) { tint[r.id] = tint[r.id] || {}; var tv = +b.getAttribute("data-tc"); if (tv) tint[r.id][menuCtx.id] = tv; else delete tint[r.id][menuCtx.id]; save(); syncUrl(); build(); panel(); drawMenu(); wheelSync(); return; }
+  if (act === "move" || act === "unmove") { var mit = null, mg = null, mb = null; effective(r).forEach(function (q) { if (q._id === menuCtx.id) mit = q; }); built.forEach(function (b) { if (b.room === r) { mb = b; b.group.children.forEach(function (g) { if (g.userData.piece && g.userData.piece._id === menuCtx.id) mg = g; }); } });
+    closeMenu(); if (act === "unmove") { if (mit) moveReset(r.id, mit); } else if (mg) moveStart({ obj: mg, room: r }); return; }
   if (act === "remove") { if (hidden[r.id].indexOf(menuCtx.id) < 0) hidden[r.id].push(menuCtx.id); save(); syncUrl(); build(); panel(); closeMenu(); return; }
   if (b.hasAttribute("data-key")) { var k = b.getAttribute("data-key"), why = +b.getAttribute("data-sub") !== sub[k] && clashOf(r, k, +b.getAttribute("data-sub"));
     if (why) { var cap = menu.querySelector(".cap"); cap.className = "cap warn"; cap.innerHTML = "<b>Doesn't fit there</b><span>It would hit " + esc(why) + ". Move that first.</span>"; return; }
@@ -786,10 +847,11 @@ var HINT0 = (window.matchMedia && matchMedia("(pointer: coarse)").matches) ? "Dr
 function toolbarState() {
   bWalk.textContent = walking ? "Leave walk mode" : "Walk inside"; bWalk.setAttribute("aria-pressed", String(walking));
   bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
+  if (typeof bBack !== "undefined") bBack.hidden = !anyMoved();
   if (typeof bFull !== "undefined") { bFull.hidden = bTime.hidden = !walking; if (!walking && document.body.classList.contains("immerse")) setFull(false); bFull.textContent = document.body.classList.contains("immerse") ? "Exit full screen" : "Full screen"; bTime.textContent = "Time +1h" + (realLight ? "" : " (" + hourText() + ")"); }
   if (typeof bLit !== "undefined") { bLit.hidden = !walking; bLit.textContent = realLight ? "Lighting: realistic" : "Lighting: simple"; bLit.setAttribute("aria-pressed", String(realLight)); timeBox.hidden = !(walking && realLight); timeBox.firstChild.textContent = "Time " + hourText(); }
   pad.hidden = !walking; if (typeof bSnd !== "undefined") { bSnd.hidden = !walking; bSnd.textContent = soundOn ? "Steps sound: on" : "Steps sound: off"; bSnd.setAttribute("aria-pressed", String(soundOn)); }
-  hint.textContent = walking && TOUCH ? "Drag to look \u00B7 buttons to walk \u00B7 aim the dot: \u25CF opens, \u270E changes the piece" : walking ? "Click the view to look with the mouse · W A S D to walk · Space jumps · C crouches · X sits · T time · V full screen · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
+  hint.textContent = walking && TOUCH ? "Drag to look \u00B7 buttons to walk \u00B7 aim the dot: \u25CF opens, \u270E changes the piece" : walking ? "Click the view to look with the mouse · W A S D to walk · Space jumps · C crouches · X sits · G moves a piece · T time · V full screen · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
 }
 bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
 // on-screen walk buttons and finger look, for phones and tablets
@@ -826,6 +888,9 @@ var bFull = document.createElement("button"); bFull.type = "button"; bFull.class
 function setFull(on) { document.body.classList.toggle("immerse", on); try { if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) { var pr = document.documentElement.requestFullscreen(); if (pr && pr.catch) pr.catch(function () {}); } else if (!on && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} resize(); toolbarState(); setTimeout(resize, 150); }
 bFull.addEventListener("click", function () { setFull(!document.body.classList.contains("immerse")); bFull.blur(); });
 document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && document.body.classList.contains("immerse")) setFull(false); else setTimeout(resize, 60); });
+var bBack = document.createElement("button"); bBack.type = "button"; bBack.className = bWalk.className; bBack.hidden = true; bBack.textContent = "Reset positions"; bBack.title = "Put every moved piece back where the layout has it"; bFull.parentNode.insertBefore(bBack, bFull.nextSibling);
+function anyMoved() { return built.some(function (b) { var mm = moved[b.room.id]; return mm && Object.keys(mm).length > 0; }); }
+bBack.addEventListener("click", function () { moveEnd(); built.forEach(function (b) { delete moved[b.room.id]; }); try { localStorage.setItem(KEY + "-moved", JSON.stringify(moved)); } catch (e) {} build(); toolbarState(); bBack.blur(); });
 var bRem = document.createElement("button"); bRem.type = "button"; bRem.className = bWalk.className; bRem.hidden = true; bRem.textContent = "TV: menu"; timeBox.parentNode.insertBefore(bRem, timeBox.nextSibling);
 bRem.addEventListener("click", function () { tvMenuSet(!tvMenu); bRem.blur(); });
 var tvFile = document.createElement("input"); tvFile.type = "file"; tvFile.accept = "video/*"; tvFile.hidden = true; document.body.appendChild(tvFile);
@@ -874,6 +939,7 @@ var wm = /walkat([-\d.,]+)/.exec(location.hash); if (wm) { var w4 = wm[1].split(
   if (/putd/.test(location.hash)) setTimeout(function () { putDown(); }, 6000);
   if (/full/.test(location.hash)) setTimeout(function () { setFull(true); }, 2600);
   if (/tplus/.test(location.hash)) setTimeout(function () { stepHour(1); stepHour(1); stepHour(1); }, 2800);
+  var tmv = /mv=([0-9.]+),(-?[0-9.]+)/.exec(location.hash); if (tmv) setTimeout(function () { var ap = aimPoint(), rs = pickAt(ap[0], ap[1]); console.log('MOVE', rs && rs.item && rs.item.n, moveStart(rs)); if (moving) { for (var ti = 0; ti < 20; ti++) { moving.f += +tmv[1] / 20; moving.ry0 += +tmv[2] / 20; moveStep(); } console.log('MOVED', JSON.stringify(moving.m), 'pushed', moving.pushed.length, 'mass', moving.me.mass); moveEnd(); } }, 3200);
   if (/sitx/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); world.traverse(function (o) { if (o.userData.remote && !held) grab(o); }); sitAt(); }, 4500);
   if (/uselate/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); }, 4500);
   if (/grab/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); }, 2300);

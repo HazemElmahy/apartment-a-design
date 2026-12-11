@@ -1149,7 +1149,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   });
   var label = null;
   opt.items.forEach(function (it) {
-    G = new THREE.Group(); if (it.n) label = it; G.userData.item = it.n ? it : label; root.add(G); room.buildItem(it);
+    G = new THREE.Group(); if (it.n) label = it; G.userData.item = it.n ? it : label; G.userData.piece = it; root.add(G); room.buildItem(it);
     if (it.c === "seat" && !(r.bow && /curved/i.test((it.n ? it : label || it).n || ""))) { try { G.userData.face = room.seatFace(it); } catch (e) {} }   // which way a seat faces, so someone sitting on it faces the same way
     var tn = (SK.itemTints || {})[r.id], lab = it.n ? it : label; if (tn && lab && tn[lab._id]) tintGroup(G, tn[lab._id]);
   });
