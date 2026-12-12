@@ -269,3 +269,6 @@ body.immerse.picking aside{display:flex;position:fixed;top:0;right:0;bottom:0;he
 @media (orientation:landscape) and (max-height:520px){.joy{width:112px;height:112px;bottom:14px}.acts{bottom:14px}.toolbar button{padding:6px 10px;font-size:.82rem}}
 
 body.immerse.picking #picker{flex:none}
+
+#picker .sharebox{border-top:0;padding-top:0}
+p.shhere{margin:0}
