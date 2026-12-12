@@ -42,6 +42,7 @@ function cerTex(id) { return special("certex" + id, function () { var d = (windo
 function cerGloss(id) { return /gloss/i.test(((window.CERAMICS || [])[id] || {}).fin || "") ? 0.16 : 0.55; }
 var CERWALL = function (id) { return special("cerwall" + id, function () { return new THREE.MeshStandardMaterial({ map: cerTex(id), roughness: cerGloss(id), clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var CERFLOOR = function (id) { return special("cerfloor" + id, function () { return new THREE.MeshStandardMaterial({ map: cerTex(id), roughness: cerGloss(id) }); }); };
+SK.cerFloor = function (id) { return CERFLOOR(id); };
 var COLM = function () { return special("colm", function () { return new THREE.MeshStandardMaterial({ color: col("#d9d3c6"), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var WGLASS = function () { return special("wglass", function () { return new THREE.MeshStandardMaterial({ color: col("#bfe3f2"), roughness: 0.05, transparent: true, opacity: 0.35, clippingPlanes: [SK.clip] }); }); };
 var GLASS = function () { return special("glass", function () { return new THREE.MeshStandardMaterial({ color: col("#dff1f7"), roughness: 0.05, transparent: true, opacity: 0.3 }); }); };
@@ -795,10 +796,11 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   var opt = r.options[optIndex]; if (extra) opt = Object.assign({}, opt, { items: extra });   // the page passes the full list of pieces to draw
   var room = new Room(r, opt); room.flags = flags || null; var WCOL = (SK.wallColors || {})[r.id] || null, WTILE = (SK.wallTiles || {})[r.id] || null; var root = new THREE.Group(), W = r.W, D = r.D, bow = r.bow, bowpts = [];
   rng = seeded(r.id.split("").reduce(function (a, c) { return a + c.charCodeAt(0); }, 0) * 7 + optIndex);
-  var pts = [[-T, -T], [W + T, -T], [W + T, D + T]];
+  var THN = (SK.wallThin || {})[r.id] || {}, hg = function (v) { return v ? (v + 0.02) / 2 : T; }, tN = hg(THN.N), tE = hg(THN.E), tS = hg(THN.S), tW = hg(THN.W);   // half the gap each, so the two meet in the middle   // where a neighbouring room is closer than a wall, the floor and ceiling stop short too, or the two rooms' surfaces would overlap and flicker
+  var pts = [[-tW, -tN], [W + tE, -tN], [W + tE, D + tS]];
   if (bow) { for (var i = 0; i <= 12; i++) { var t = i / 12; bowpts.push([bow.to * (1 - t), D + 4 * bow.rise * t * (1 - t)]); }
-    pts.push([bow.to, D + T]); bowpts.slice(1, -1).forEach(function (p) { pts.push([p[0], p[1] + T]); }); }
-  pts.push([-T, D + T]);
+    pts.push([bow.to, D + tS]); bowpts.slice(1, -1).forEach(function (p) { pts.push([p[0], p[1] + T]); }); }
+  pts.push([-tW, D + tS]);
   var CER = (SK.cer || {})[r.id] || {}, WCER = CER.wall != null ? CER.wall : null;
   var fsel = (SK.floors || {})[r.id], fmesh = SK.floorMesh(pts, CER.floor != null ? CERFLOOR(CER.floor) : fsel && FLOORDEF[fsel.pat] ? SK.floorMaterial2(fsel.pat, fsel.col) : SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")); fmesh.userData.floor = true; root.add(fmesh);
   // ceiling: only shown in walk mode (from outside it would hide the room); it casts no shadow so the sun still lights the room
@@ -1000,11 +1002,14 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     return [z0, zs + rise];
   }
   "NSEW".split("").forEach(function (sd) {
-    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; G.userData.wallLen = (sd === "N" || sd === "S") ? W : D; root.add(G); var wm = WCER != null ? CERWALL(WCER) : WALL(WCOL, WTILE), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0, TS = ((SK.wallThin || {})[r.id] || {})[sd] || T;   // TS: this wall's own thickness. Where another room sits closer than a full wall away, it is built thinner so it cannot poke through into that room
+    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; G.userData.wallLen = (sd === "N" || sd === "S") ? W : D; root.add(G); var wm = WCER != null ? CERWALL(WCER) : WALL(WCOL, WTILE), ns = (sd === "N" || sd === "S"), L = ns ? W : D, THW = (SK.wallThin || {})[r.id] || {}, extA = ns ? (THW.W || T) : 0, extB = ns ? (THW.E || T) : 0, TS = ((SK.wallThin || {})[r.id] || {})[sd] || T;   // TS: this wall's own thickness. Where another room sits closer than a full wall away, it is built thinner so it cannot poke through into that room
     function seg(a, b, z0, z1, m, t0, t1) {
       if (b - a < 1e-4 || z1 - z0 < 1e-4) return; m = m || wm; t0 = t0 || 0; t1 = t1 === undefined ? TS : Math.min(t1, TS); var o;
       if (sd === "N") o = box(a, -t1, b, -t0, z0, z1, m); else if (sd === "S") o = box(a, D + t0, b, D + t1, z0, z1, m); else if (sd === "W") o = box(-t1, a, -t0, b, z0, z1, m); else o = box(W + t0, a, W + t1, b, z0, z1, m);
       if (m !== wm) o.castShadow = false; else if (WTILE || WCER != null) retile(o, ns);
+      if (m === wm && SK.skin && t1 >= T - 1e-6) { var e = 0.004, om = WALL(SK.outerWall || null), k;   // the far side of a wall belongs to the hall or the outside, not to this room: a thin skin there carries its own colour
+        if (sd === "N") k = box(a, -t1 - e, b, -t1, z0, z1, om); else if (sd === "S") k = box(a, D + t1, b, D + t1 + e, z0, z1, om); else if (sd === "W") k = box(-t1 - e, a, -t1, b, z0, z1, om); else k = box(W + t1, a, W + t1 + e, b, z0, z1, om);
+        k.userData.skin = true; k.castShadow = false; }
     }
     var seg0 = seg, nc = niches.filter(function (q) { return q.wall === sd; })[0];
     if (nc) seg = function (a, b, z0, z1, m, t0, t1) {   // a recess in this wall: the band between its heights is built thinner over its length
@@ -1012,7 +1017,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
       var xa = Math.max(a, nc.a), xb = Math.min(b, nc.b), za = Math.max(z0, nc.z0), zb = Math.min(z1, nc.z1);
       seg0(a, xa, z0, z1); seg0(xb, b, z0, z1); seg0(xa, xb, z0, za); seg0(xa, xb, zb, z1); seg0(xa, xb, za, zb, undefined, Math.min(nc.depth, TS - 0.02), TS);
     };
-    var cur = (bow && sd === "S") ? bow.to : -ext;
+    var cur = (bow && sd === "S") ? bow.to : -extA;
     r.ops.filter(function (o) { return o.wall === sd; }).sort(function (a, b) { return a.a - b.a; }).forEach(function (o) {
       seg(cur, o.a, 0, H);
       if (o.kind === "window" && !ARCH(o)) { var z = windowZ(o); seg(o.a, o.b, 0, z[0]); seg(o.a, o.b, z[1], H); if (o.frost) addSlider(sd, o, z); else seg(o.a, o.b, z[0], z[1], WGLASS(), 0.07, 0.09); }
@@ -1020,7 +1025,7 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
       else { seg(o.a, o.b, 2.1, H); if (o.kind === "door") addDoor(sd, o); else if (o.curtain) addCurtain(sd, o); }
       cur = o.b;
     });
-    seg(cur, L + ext, 0, H);
+    seg(cur, L + extB, 0, H);
     if (bow && sd === "S") for (var i = 0; i < bowpts.length - 1; i++) {
       var a = bowpts[i + 1], b = bowpts[i], mid = (a[0] + b[0]) / 2;
       if (mid >= 1.18 && mid <= 2.13) { obox(a[0], a[1], b[0], b[1], T, 0, 1.0, wm); obox(a[0], a[1], b[0], b[1], T, 2.2, H, wm); }

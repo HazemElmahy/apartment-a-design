@@ -272,3 +272,8 @@ body.immerse.picking #picker{flex:none}
 
 #picker .sharebox{border-top:0;padding-top:0}
 p.shhere{margin:0}
+@media (max-width:900px){
+  body.picking aside{position:fixed;left:0;right:0;bottom:0;height:56vh;height:56dvh;z-index:30;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+  body.picking #picker{flex:none}
+  body.immerse.picking aside{left:auto;border-radius:0}
+}
