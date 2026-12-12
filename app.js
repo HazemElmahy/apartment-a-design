@@ -37,7 +37,17 @@ function clashOf(r, key, i) {
 function clashes(r) { var out = []; altsOf(r).forEach(function (a) { var c = clashOf(r, a.key, sub[a.key]); if (c) out.push(a.cur.name + " is in the way of " + c + "."); }); return out; }
 function flagsOf(r) { var f = null; altsOf(r).forEach(function (a) { if (a.cur.set) f = Object.assign(f || {}, a.cur.set); }); return f; }
 // wall colour per room: an index into WALLS; address ?wall=3 on a room page, ?wall=reception.3,master.2 on the apartment page
-var WALLS = [["Warm white", "#f1ede4"], ["Cream", "#eadfc8"], ["Sand", "#d9c7a8"], ["Greige", "#cfc8bc"], ["Soft grey", "#c9cccd"], ["Sage", "#b9c4ad"], ["Dusty blue", "#b4c4cf"], ["Blush", "#e3cdc2"], ["Vanilla latte", "#e5dac8"], ["Charcoal", "#4c4f52"], ["Breeze", "#e1dcd1"]];
+// Paint colours: only Jotun's own interior colours (colours.js). The first entry is the default warm white; choices are kept and shared by Jotun code so they survive a catalogue update
+var OLDW = ["#f1ede4", "#eadfc8", "#d9c7a8", "#cfc8bc", "#c9cccd", "#b9c4ad", "#b4c4cf", "#e3cdc2", "#e5dac8", "#4c4f52", "#e1dcd1", "#e7dfcd", "#d9d3c7", "#e0ddd3", "#f2f1e8"], WJ = (window.JOTUN || []).slice();
+function hexRgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function nearJ(list, hex) { var t = hexRgb(hex), b = 0, bd = 1e9; list.forEach(function (j, i) { var q = hexRgb(j.hex), d = (q[0] - t[0]) * (q[0] - t[0]) + (q[1] - t[1]) * (q[1] - t[1]) + (q[2] - t[2]) * (q[2] - t[2]); if (d < bd) { bd = d; b = i; } }); return b; }
+if (WJ.length) WJ.unshift(WJ.splice(nearJ(WJ, OLDW[0]), 1)[0]); else WJ = [{ code: "", name: "Warm white", hex: OLDW[0], fam: "White", tone: "Light", lum: 92, desc: "", url: "", ph: 0 }];
+var WALLS = WJ.map(function (j) { return [(j.code ? "Jotun " + j.code + " " : "") + j.name, j.hex]; });
+function codeW(code) { for (var i = 0; i < WJ.length; i++) if (WJ[i].code === String(code)) return i; return -1; }
+function oldW(i) { return i > 0 && i < OLDW.length ? nearJ(WJ, OLDW[i]) : 0; }
+function readCols(into, oldIdx, codes) { Object.keys(oldIdx || {}).forEach(function (k) { into[k] = oldW(oldIdx[k]); }); Object.keys(codes || {}).forEach(function (k) { var v = codeW(codes[k]); if (v >= 0) into[k] = v; }); }
+function colCodes(m) { var o = {}; Object.keys(m).forEach(function (k) { if (m[k] > 0 && WJ[m[k]]) o[k] = WJ[m[k]].code; }); return o; }
+function qCols(name, into, old) { try { var qd = new URLSearchParams(location.search).get(name); if (qd) qd.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, s = d > 0 ? t.slice(d + 1) : t, v = old ? oldW(parseInt(s, 10) - 1) : codeW(s); if (v >= 0) into[id] = v; }); } catch (e) {} }
 // wall tiles (bathroom and kitchen): an index into TILES; address ?tile=3 on a room page, ?tile=bath.3 on the apartment page
 var TILES = [["Painted", null], ["Large slabs, 60 × 120", "large"], ["30 × 60, brick bond", "brick"], ["Small squares, 15 × 15", "square"], ["Strip mosaic", "strip"]];
 var TILEROOMS = { bath: 1, kitchen: 0 }, tilec = {};   // rooms that offer tiles, with their default
@@ -61,7 +71,39 @@ var TINTS = [["Original", null], ["White", "#f2f0ea"], ["Cream", "#e6dcc6"], ["B
 var tint = {};   // a colour chosen for one piece: tint[room][piece id] = index in TINTS
 try { tint = JSON.parse(localStorage.getItem(KEY + "-tint") || "{}") || {}; } catch (e) {}
 try { var qt = new URLSearchParams(location.search).get("tint"); if (qt !== null) { tint = {}; qt.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = (d > 0 ? t.slice(d + 1) : t).split("-"), n = parseInt(v[1], 10); if (/^[a-z]+\d+$/.test(v[0]) && n >= 1 && n < TINTS.length) { tint[id] = tint[id] || {}; tint[id][v[0]] = n; } }); } } catch (e) {}
-function applyTints() { SK.itemTints = {}; Object.keys(tint).forEach(function (id) { SK.itemTints[id] = {}; Object.keys(tint[id] || {}).forEach(function (k) { var t = TINTS[tint[id][k]]; if (t && t[1]) SK.itemTints[id][k] = t[1]; }); }); }
+// ---- whole-home palettes, one built around each of the four Jotun wall colours, the way a designer would: about 60% walls and ceiling, 30% big furniture and wood, 10% accent.
+// The furniture colours are Jotun's own "matching colours" for that wall paint, so everything is known to sit well together. w, ceil: index in WALLS; door: index in DOORC; hd: handle
+var PALS = [
+  { name: "Warm earth", base: "Jotun 1832 Milky Way", note: "a golden beige", w: 11, ceil: 14, door: 3, hd: 1, sofa: "#d4cbb9", accent: "#9f7d6a", chair: "#7f644c", bed: "#c9bca9", wood: "#7f644c", store: "#efede3", rug: "#ddcbad",
+    sw: [["Walls: Milky Way", "#e7dfcd"], ["Ceiling: Skylight", "#f2f1e8"], ["Sofa: Wild Earl", "#d4cbb9"], ["Wood: Olive Brown", "#7f644c"], ["Accent: Rustic Terracotta", "#9f7d6a"], ["Deep accent: Velvet Plum", "#5b494f"]],
+    tips: ["<b>Mood:</b> warm, sunny and a little traditional. The yellow in the beige glows in daylight and at night under warm lamps.", "<b>Big pieces:</b> sofa and beds in oatmeal or warm cream linen or bouclé; wardrobes and cabinets in soft off-white so they melt into the wall.", "<b>Wood and metal:</b> walnut or mid-brown wood for tables, doors and chair frames; brushed brass handles and lamps.", "<b>Accents (keep to about 10%):</b> terracotta for armchairs and cushions, one or two plum pieces, a wheat-coloured rug.", "<b>Avoid:</b> cold greys and blue-whites, which make this beige look yellow and dirty."] },
+  { name: "Soft stone", base: "Jotun 10341 Limestone", note: "a warm muted beige", w: 12, ceil: 14, door: 8, hd: 0, sofa: "#bbb4a8", accent: "#657078", chair: "#79736d", bed: "#e8e2d4", wood: "#c79a63", store: "#f0efea", rug: "#e8e2d4",
+    sw: [["Walls: Limestone", "#d9d3c7"], ["Ceiling: Skylight", "#f2f1e8"], ["Sofa: Sable Stone", "#bbb4a8"], ["Wood: light oak", "#c79a63"], ["Accent: Elegant Blue", "#657078"], ["Small accent: Amber Red", "#9b6c5c"]],
+    tips: ["<b>Mood:</b> calm, modern and hotel-like. It is the darkest of the four, so it makes the rooms feel wrapped and cosy; keep the ceiling white to hold the height.", "<b>Big pieces:</b> sofa in a stone or greige weave one or two steps darker than the wall; beds in pale linen; storage in white.", "<b>Wood and metal:</b> light oak or ash for tables and doors; matt black handles, lamps and frames for a crisp outline.", "<b>Accents (about 10%):</b> smoky blue-grey armchairs and cushions; a single amber-red or clay piece per room for warmth.", "<b>Avoid:</b> orange-toned woods and bright primary colours, which fight the muted wall."] },
+  { name: "Quiet green", base: "Jotun 1024 Timeless", note: "a golden white with a grey undertone", w: 13, ceil: 14, door: 4, hd: 1, sofa: "#b0ae96", accent: "#7a7861", chair: "#cec1b1", bed: "#c9c3b6", wood: "#c79a63", store: "#efede3", rug: "#d4d3c9",
+    sw: [["Walls: Timeless", "#e0ddd3"], ["Ceiling: Skylight", "#f2f1e8"], ["Sofa: Laurel", "#b0ae96"], ["Wood: oak", "#c79a63"], ["Accent: Natural Green", "#7a7861"], ["Chairs: Macchiato", "#cec1b1"]],
+    tips: ["<b>Mood:</b> fresh and natural. Jotun notes this white turns slightly greenish beside warm tones, so the scheme leans into that with muted greens.", "<b>Big pieces:</b> sofa in a soft laurel or sage green; beds in washed linen; storage in off-white.", "<b>Wood and metal:</b> natural oak; doors in sage or left in cream; brass or brushed nickel both work.", "<b>Accents (about 10%):</b> deeper olive green for armchairs, macchiato beige for dining chairs, real plants, a touch of muted yellow.", "<b>Avoid:</b> pink-beige and red-brown woods, which bring out the green in the wall in an unflattering way."] },
+  { name: "Bright contrast", base: "Jotun 1624 Skylight", note: "a light, golden white", w: 14, ceil: 14, door: 2, hd: 0, sofa: "#7f8b8f", accent: "#3d464e", chair: "#857c6e", bed: "#c9c3b6", wood: "#6f4e33", store: "#f2f1e8", rug: "#aaa79f",
+    sw: [["Walls: Skylight", "#f2f1e8"], ["Ceiling: Skylight", "#f2f1e8"], ["Sofa: Storm Blue", "#7f8b8f"], ["Wood: walnut", "#6f4e33"], ["Accent: Midnight Blue", "#3d464e"], ["Chairs: Hipster Brown", "#857c6e"]],
+    tips: ["<b>Mood:</b> the brightest and most spacious option: a soft white everywhere, with the furniture doing the talking. Best if the apartment gets limited daylight.", "<b>Big pieces:</b> sofa in a grey-blue; beds in natural linen; wardrobes in the wall white so they disappear.", "<b>Wood and metal:</b> dark walnut for tables and shelves for contrast; charcoal doors with black handles frame each opening.", "<b>Accents (about 10%):</b> midnight blue armchairs and cushions, a grey rug, taupe dining chairs.", "<b>Avoid:</b> making everything white; without the dark wood and blue the rooms will look unfinished."] }
+], palN = null;
+try { var pl0 = localStorage.getItem(KEY + "-pal"); if (pl0 !== null && pl0 !== "") palN = +pl0; var plq = new URLSearchParams(location.search).get("pal"); if (plq) palN = parseInt(plq, 10) - 1; if (!(palN >= 0 && palN < PALS.length)) palN = null; } catch (e) {}
+function palPick(P, it) { var n = it.n || "", ar = (it.w || 0) * (it.d || 0);
+  if (/\bTV\b|mirror|lamp|plant|curtain|picture|art\b|hook/i.test(n)) return null;
+  return it.c === "rug" ? P.rug : it.c === "sleep" ? P.bed : it.c === "seat" ? (/sofa|couch/i.test(n) || ar >= 0.9 ? P.sofa : /armchair|accent|tub|pouf|ottoman|bench/i.test(n) ? P.accent : P.chair) : it.c === "table" ? P.wood : it.c === "store" ? P.store : null; }
+function palRooms() { return ROOMS.filter(function (r) { return ALL || r.id === page; }); }
+PALS.forEach(function (P) { var pw = { 11: "1832", 12: "10341", 13: "1024", 14: "1624" }; P.w = Math.max(0, codeW(pw[P.w])); P.ceil = Math.max(0, codeW(pw[P.ceil])); });
+function applyPalette(i) { var P = PALS[i]; palN = i; palRooms().forEach(function (r) { wallc[r.id] = P.w; ceilc[r.id] = P.ceil; doorc[r.id] = P.door; doorh[r.id] = P.hd; });
+  applyWallColors(); applyDoors(); applyCeil(); save(); syncUrl(); build(); panel(); }
+function resetPalette() { palN = null; palRooms().forEach(function (r) { wallc[r.id] = 0; ceilc[r.id] = 0; delete doorc[r.id]; delete doorh[r.id]; delete tint[r.id]; }); applyWallColors(); applyDoors(); applyCeil(); save(); syncUrl(); build(); panel(); }
+function palSection() { var where = ALL ? "the whole apartment" : "this room";
+  var body = '<p class="muted">Four ready schemes, each built around one Jotun wall colour with furniture colours from Jotun’s own matching list. One tap sets walls, ceiling, doors and furniture for ' + where + "; you can still change any single piece afterwards.</p>";
+  PALS.forEach(function (P, i) { body += '<div class="card pal"' + (i === palN ? ' data-on="1"' : "") + '><div class="cardhead"><b>' + P.name + "</b><span class=\"muted\">" + P.base + '</span></div><div class="palsw">' + P.sw.map(function (s) { return '<span title="' + s[0] + '"><i style="background:' + s[1] + '"></i><small>' + s[0] + "</small></span>"; }).join("") + "</div><ul>" + P.tips.map(function (t) { return "<li>" + t + "</li>"; }).join("") + '</ul><button type="button" class="chip" data-pal="' + i + '" aria-pressed="' + (i === palN) + '">' + (i === palN ? "Applied to " + where : "Apply to " + where) + "</button></div>"; });
+  body += '<button type="button" class="chip" data-pal-reset="1">Back to the original colours</button>';
+  return fold("pal", "Colour palettes", body); }
+function applyTints() { SK.itemTints = {}; Object.keys(tint).forEach(function (id) { SK.itemTints[id] = {}; Object.keys(tint[id] || {}).forEach(function (k) { var t = TINTS[tint[id][k]]; if (t && t[1]) SK.itemTints[id][k] = t[1]; }); }); 
+  if (palN != null) palRooms().forEach(function (r) { if (r.id === "kitchen" || r.id === "bath") return; var P = PALS[palN], tn = SK.itemTints[r.id] = SK.itemTints[r.id] || {}; effective(r).forEach(function (it) { if (!it.n || tn[it._id]) return; var cl = palPick(P, it); if (cl) tn[it._id] = cl; }); });   // the palette colours every piece the visitor has not coloured by hand
+}
 // doors: colour and handle finish, per room (the entrance door belongs to the reception)
 var DOORC = [["Cream", "#e3d5bf"], ["Taupe", "#a99783"], ["Charcoal", "#4a4c50"], ["Walnut", "#7a4f2c"], ["Sage", "#8c9c85"], ["Navy", "#27375a"], ["Dark walnut", "#4b2e1e"], ["White", "#f1efea"], ["Natural ash", "#d8b38c"]], DOORH = ["Black", "Brass", "Nickel"], doorc = {}, doorh = {};
 function hasDoor(r) { return r.ops.some(function (o) { return o.kind === "door" && o.style !== "alu" && !/balcony/i.test(o.label || ""); }); }
@@ -73,8 +115,9 @@ function setDoor(id, c, h) { if (c != null) doorc[id] = c; if (h != null) doorh[
 // ceiling: colour (from the wall palette) and decoration, per room
 var CEILS = [["Plain concrete", "No false ceiling, full height"], ["Suspended border", "Border dropped 16 cm all round, middle left high"], ["Thin false ceiling", "Whole ceiling dropped 7 cm, the cavity recessed spotlights need"]], CLED = ["No LED line", "LED corner line", "Magnetic track"], CSPOT = ["No spotlights", "Surface spotlights", "Recessed spotlights"], MAINL = ["Flush light", "Brass rings", "Mushroom pendants", "Knot rings", "Wavy ring", "Twin squares", "Crossed bars", "No main light"], ceilc = {}, ceils = {}, ceill = {}, ceilp = {}, ceilm = {};
 function mainDef(id) { return id === "reception" ? 1 : 0; }
-try { var cj = JSON.parse(localStorage.getItem(KEY + "-ceil2") || "{}") || {}; ceilc = cj.c || {}; ceils = cj.s || {}; ceill = cj.l || {}; ceilp = cj.p || {}; ceilm = cj.m || {}; } catch (e) {}
-try { [["ceilc", ceilc, 99], ["ceil", ceils, 3], ["ceilled", ceill, 3], ["ceilsp", ceilp, 3], ["ceilm", ceilm, 8]].forEach(function (f) { var qd = new URLSearchParams(location.search).get(f[0]); if (qd) qd.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= f[2]) f[1][id] = v - 1; }); }); } catch (e) {}
+try { var cj = JSON.parse(localStorage.getItem(KEY + "-ceil2") || "{}") || {}; ceilc = {}; readCols(ceilc, cj.cj ? null : cj.c, cj.cj); ceils = cj.s || {}; ceill = cj.l || {}; ceilp = cj.p || {}; ceilm = cj.m || {}; } catch (e) {}
+qCols("ceilc", ceilc, true); qCols("ceilj", ceilc, false);
+try { [["ceil", ceils, 3], ["ceilled", ceill, 3], ["ceilsp", ceilp, 3], ["ceilm", ceilm, 8]].forEach(function (f) { var qd = new URLSearchParams(location.search).get(f[0]); if (qd) qd.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= f[2]) f[1][id] = v - 1; }); }); } catch (e) {}
 function applyCeil() { SK.ceil = {}; ROOMS.forEach(function (r) { var id = r.id; if (!(ceilc[id] >= 0 && ceilc[id] < WALLS.length)) ceilc[id] = 0; if (!(ceils[id] >= 0 && ceils[id] < 3)) ceils[id] = 0; if (!(ceill[id] >= 0 && ceill[id] < 3)) ceill[id] = 0; if (!(ceilp[id] >= 0 && ceilp[id] < 3)) ceilp[id] = 0; if (ceilp[id] === 2 && !ceils[id]) ceilp[id] = 1; if (!(ceilm[id] >= 0 && ceilm[id] < MAINL.length)) ceilm[id] = mainDef(id); SK.ceil[id] = { c: ceilc[id] ? WALLS[ceilc[id]][1] : null, s: ceils[id], led: ceill[id], sp: ceilp[id], m: ceilm[id] }; }); }
 // o: { c: colour, s: ceiling type, led: 0/1, sp: spotlights }. Recessed spotlights need a cavity, so they pull in the thin false ceiling, and going back to bare concrete turns them into surface ones
 function setCeil(id, o) {
@@ -86,13 +129,13 @@ function setCeil(id, o) {
 function ceilText(id) { return CEILS[ceils[id]][0] + " · " + CLED[ceill[id]].toLowerCase() + " · " + CSPOT[ceilp[id]].toLowerCase() + " \u00B7 main light: " + MAINL[ceilm[id]].toLowerCase(); }
 function r0name(id) { return id === "reception" ? "One over each half of the room" : "In the middle of the room"; }
 var wallc = {};
-try { wallc = JSON.parse(localStorage.getItem(KEY + "-wall") || "{}") || {}; } catch (e) {}
-try { var qw = new URLSearchParams(location.search).get("wall"); if (qw) qw.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= WALLS.length) wallc[id] = v - 1; }); } catch (e) {}
+try { var wj0 = localStorage.getItem(KEY + "-wallj"); if (wj0) readCols(wallc, null, JSON.parse(wj0)); else readCols(wallc, JSON.parse(localStorage.getItem(KEY + "-wall") || "{}") || {}, null); } catch (e) {}
+qCols("wall", wallc, true); qCols("wallj", wallc, false);
 function applyWallColors() { SK.wallColors = {}; ROOMS.forEach(function (r) { if (!(wallc[r.id] >= 0 && wallc[r.id] < WALLS.length)) wallc[r.id] = 0; if (wallc[r.id]) SK.wallColors[r.id] = WALLS[wallc[r.id]][1]; }); }
 applyWallColors(); applyDoors(); applyCeil();
 function swatches(id) { return WALLS.map(function (w, i) { return '<button type="button" class="sw" data-wc="' + i + '" data-room="' + id + '" aria-label="' + w[0] + '" title="' + w[0] + '" aria-pressed="' + (i === wallc[id]) + '"><i style="background:' + w[1] + '"></i></button>'; }); }
 function setWall(id, i) { wallc[id] = i; applyWallColors(); save(); syncUrl(); build(); panel(); }
-function save() { try { localStorage.setItem(KEY + "-ceil2", JSON.stringify({ c: ceilc, s: ceils, l: ceill, p: ceilp, m: ceilm })); } catch (e) {} try { localStorage.setItem(KEY + "-door", JSON.stringify({ c: doorc, h: doorh })); } catch (e) {} try { localStorage.setItem(KEY + "-tint", JSON.stringify(tint)); } catch (e) {} try { localStorage.setItem(KEY + "-wall", JSON.stringify(wallc)); localStorage.setItem(KEY + "-tile", JSON.stringify(tilec)); localStorage.setItem(KEY + "-floor", JSON.stringify({ p: floorp, c: floorc })); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
+function save() { try { localStorage.setItem(KEY + "-cer", JSON.stringify({ f: cerF, w: cerW })); } catch (e) {} try { localStorage.setItem(KEY + "-pal", palN == null ? "" : String(palN)); } catch (e) {} try { localStorage.setItem(KEY + "-ceil2", JSON.stringify({ cj: colCodes(ceilc), s: ceils, l: ceill, p: ceilp, m: ceilm })); } catch (e) {} try { localStorage.setItem(KEY + "-door", JSON.stringify({ c: doorc, h: doorh })); } catch (e) {} try { localStorage.setItem(KEY + "-tint", JSON.stringify(tint)); } catch (e) {} try { localStorage.setItem(KEY + "-wallj", JSON.stringify(colCodes(wallc))); localStorage.setItem(KEY + "-tile", JSON.stringify(tilec)); localStorage.setItem(KEY + "-floor", JSON.stringify({ p: floorp, c: floorc })); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
 // the layout is also carried in the address so a link opens the same thing: room pages ?layout=4, apartment page ?master=1&reception=4 (numbers as on the tabs)
 try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
@@ -105,12 +148,15 @@ function syncUrl() {
     var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
     ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
     if (sub.curtain) q.set("curtain", sub.curtain + 1); else q.delete("curtain");
-    var ws = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && wallc[r.id]) ws.push(ALL ? r.id + "." + (wallc[r.id] + 1) : wallc[r.id] + 1); }); if (ws.length) q.set("wall", ws.join(",")); else q.delete("wall");
+    var ws = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && wallc[r.id]) ws.push(ALL ? r.id + "." + WJ[wallc[r.id]].code : WJ[wallc[r.id]].code); }); q.delete("wall"); if (ws.length) q.set("wallj", ws.join(",")); else q.delete("wallj");
     var ts = []; Object.keys(TILEROOMS).forEach(function (id) { if ((ALL || id === page) && tilec[id] !== TILEROOMS[id]) ts.push(ALL ? id + "." + (tilec[id] + 1) : tilec[id] + 1); }); if (ts.length) q.set("tile", ts.join(",")); else q.delete("tile");
     [["floor", floorp, 0], ["floorc", floorc, 1]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && f[1][r.id] !== floorDef(r.id)[f[2]]) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
     if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
     [["door", doorc, doorDef], ["doorh", doorh, function () { return 0; }]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && hasDoor(r) && f[1][r.id] !== f[2](r)) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
-    [["ceil", ceils], ["ceilc", ceilc], ["ceilled", ceill], ["ceilsp", ceilp], ["ceilm", ceilm]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && (f[0] === "ceilm" ? f[1][r.id] !== mainDef(r.id) : f[1][r.id])) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    [["cerf", cerF], ["cerw", cerW]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && f[1][r.id] != null) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    if (palN != null) q.set("pal", palN + 1); else q.delete("pal");
+    q.delete("ceilc"); var cjs = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && ceilc[r.id]) cjs.push(ALL ? r.id + "." + WJ[ceilc[r.id]].code : WJ[ceilc[r.id]].code); }); if (cjs.length) q.set("ceilj", cjs.join(",")); else q.delete("ceilj");
+    [["ceil", ceils], ["ceilled", ceill], ["ceilsp", ceilp], ["ceilm", ceilm]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && (f[0] === "ceilm" ? f[1][r.id] !== mainDef(r.id) : f[1][r.id])) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
     var tq = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) Object.keys(tint[r.id] || {}).forEach(function (k) { if (tint[r.id][k]) tq.push((ALL ? r.id + "." : "") + k + "-" + tint[r.id][k]); }); }); if (tq.length) q.set("tint", tq.join(",")); else q.delete("tint");
     if (walking) q.set("walk", [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(",")); else q.delete("walk");   // walk mode and where you stand survive a refresh
     history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
@@ -124,9 +170,10 @@ $("nav").innerHTML = '<a href="index.html"' + (ALL ? ' aria-current="page"' : ""
 
 // ---------- three.js ----------
 var view = $("view"), renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.outputEncoding = THREE.sRGBEncoding;
+var gfx = { mir: false, sh: true, hd: false }; try { Object.assign(gfx, JSON.parse(localStorage.getItem(KEY + "-gfx") || "{}") || {}); } catch (e) {}   // graphics extras the visitor can switch: mirror reflections, shadows, full sharpness
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfx.hd ? 2 : 1.25)); renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = !!gfx.sh; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.localClippingEnabled = true;
 view.appendChild(renderer.domElement);
 var scene = new THREE.Scene(); scene.background = new THREE.Color("#e8eceb").convertSRGBToLinear();
 try { var pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new THREE.RoomEnvironment(), 0.04).texture; } catch (e) {}
@@ -152,6 +199,9 @@ function label(text, x, y, z) {
 function build() { moving = null; setTimeout(function () { applyMoves(); if (walking) collect(); }, 0); applyTints(); flying = []; held = null; setTimeout(function () { findMirrors(); world.traverse(function (o) { if (o.userData.remote && o.parent !== world) settle(o); }); }, 0);
   clearWorld();
   if (ALL) {
+    // rooms that sit closer together than one wall thickness: each builds its shared wall thin enough to stop short of the other room, so every room shows its own colour and tiles on its own side
+    SK.wallThin = {}; ROOMS.forEach(function (A) { var th = SK.wallThin[A.id] = {}; ROOMS.forEach(function (B) { if (A === B) return; var ox = Math.min(A.gx + A.W, B.gx + B.W) - Math.max(A.gx, B.gx) > 0.05, oy = Math.min(A.gy + A.D, B.gy + B.D) - Math.max(A.gy, B.gy) > 0.05;
+      [["N", ox, A.gy - (B.gy + B.D)], ["S", ox, B.gy - (A.gy + A.D)], ["W", oy, A.gx - (B.gx + B.W)], ["E", oy, B.gx - (A.gx + A.W)]].forEach(function (q) { if (q[1] && q[2] > 0.03 && q[2] < SK.T + 0.02) th[q[0]] = Math.min(th[q[0]] || 9, q[2] - 0.02); }); }); });
     ROOMS.forEach(function (r) { var g = SK.buildRoom(r, sel[r.id], effective(r), flagsOf(r)); g.position.set(r.gx - X0, 0, r.gy); world.add(g); built.push({ room: r, group: g }); world.add(label(r.short || r.name, r.gx - X0 + r.W / 2, r.gy + r.D / 2, 3.1)); });
     var extra = new THREE.Group(); world.add(extra); extraCeil = [];
     function slab(x, y, w, d, kind, name, colr) {
@@ -338,9 +388,9 @@ var SIDES = { N: "North", S: "South", E: "East", W: "West" };
 function describe(res, floorToo) {   // name, size and finish of the door, wall or floor being looked at
   if (!res || !res.room) return ""; var id = res.room.id, d = res.door && res.door.meta;
   if (d) return "<b>" + d.name + "</b><span>" + d.w + " \u00D7 " + d.h + " cm" + (d.wood ? " \u00B7 4.5 cm thick" : "") + "</span><small>" + (d.wood ? DOORC[doorc[id]][0] + (d.ent ? ", one upright and four cross grooves" : ", three upright grooves") + " \u00B7 " + DOORH[doorh[id]].toLowerCase() + " lever handle" : d.kind) + "</small>";
-  if (res.wall && res.wallSide) { var L = res.wallLen || 0; return "<b>" + SIDES[res.wallSide] + " wall</b><span>" + L.toFixed(2) + " m long \u00D7 2.80 m high \u00B7 " + (L * 2.8).toFixed(1) + " m\u00B2</span><small>" + WALLS[wallc[id]][0] + (id in TILEROOMS ? " \u00B7 tiles: " + TILES[tilec[id]][0] : "") + " \u00B7 15 cm thick</small>"; }
+  if (res.wall && res.wallSide) { var L = res.wallLen || 0; return "<b>" + SIDES[res.wallSide] + " wall</b><span>" + L.toFixed(2) + " m long \u00D7 2.80 m high \u00B7 " + (L * 2.8).toFixed(1) + " m\u00B2</span><small>" + (cerW[id] != null && CER[cerW[id]] ? "Ceramic: " + CER[cerW[id]].name + " (" + CER[cerW[id]].col + "), " + CER[cerW[id]].size : WALLS[wallc[id]][0] + (id in TILEROOMS ? " \u00B7 tiles: " + TILES[tilec[id]][0] : "")) + " \u00B7 15 cm thick</small>"; }
   if (res.ceil) return "<b>Ceiling</b><span>" + res.room.W.toFixed(2) + " \u00D7 " + res.room.D.toFixed(2) + " m \u00B7 " + (ceils[id] === 2 ? "2.73" : "2.80") + " m high</span><small>" + WALLS[ceilc[id]][0] + " \u00B7 " + ceilText(id) + "</small>";
-  if (floorToo && res.floor) return "<b>Floor</b><span>" + res.room.W.toFixed(2) + " \u00D7 " + res.room.D.toFixed(2) + " m \u00B7 " + (res.room.W * res.room.D).toFixed(1) + " m\u00B2</span><small>" + FPATS[floorp[id]][0] + " \u00B7 " + FCOLS[floorc[id]][0] + "</small>";
+  if (floorToo && res.floor) return "<b>Floor</b><span>" + res.room.W.toFixed(2) + " \u00D7 " + res.room.D.toFixed(2) + " m \u00B7 " + (res.room.W * res.room.D).toFixed(1) + " m\u00B2</span><small>" + (cerF[id] != null && CER[cerF[id]] ? "Ceramic: " + CER[cerF[id]].name + " (" + CER[cerF[id]].col + "), " + CER[cerF[id]].size : FPATS[floorp[id]][0] + " \u00B7 " + FCOLS[floorc[id]][0]) + "</small>";
   return "";
 }
 function changeAt(x, y) {   // walk mode: open the options of the piece, wall or floor you are looking at
@@ -382,24 +432,37 @@ function updateAim(now) {
 }
 // ---------- walk mode: your own body (seen when you look down) and sitting ----------
 var avatar = null, legs = [], arms = [], gait = 0, gaitAmt = 0, sitting = null, CALM = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
-function makeAvatar() {
+function makeAvatar() {   // the walker: a man in a blue-grey T-shirt, olive shorts, black socks and grey trainers, with dark hair, a short beard and a black watch
   function m(c, r) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).convertSRGBToLinear(), roughness: r || 0.8 }); }
-  function bx(g, w, h, d, x, y, z, mm) { var me = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; }
   function put(g, geo, x, y, z, mm, sc) { var me = new THREE.Mesh(geo, mm); me.position.set(x, y, z); if (sc) me.scale.set(sc[0], sc[1], sc[2]); me.castShadow = true; me.receiveShadow = true; g.add(me); return me; }
   function cap(g, r, len, x, y, z, mm, sc) { return put(g, new THREE.CapsuleGeometry(r, len, 8, 20), x, y, z, mm, sc); }   // rounded limb, along its length
   function sph(g, r, x, y, z, mm, sc) { return put(g, new THREE.SphereGeometry(r, 24, 16), x, y, z, mm, sc); }
-  var shirt = m("#4f6d7a", 0.9), trouser = m("#2e3440", 0.9), shoe = m("#f1efe9", 0.6), sole = m("#2a2b2e", 0.7), skin = m("#d9b08c", 0.65);
+  var shirt = m("#5f8597", 0.95), shorts = m("#6a6253", 0.95), shoe = m("#6c7074", 0.85), sole = m("#e9e6de", 0.7), skin = m("#d3a57f", 0.6), sock = m("#17181a", 0.9), hair = m("#1b1512", 0.95), black = m("#111214", 0.4), white = m("#f4f2ee", 0.4);
   avatar = new THREE.Group(); avatar.visible = false; scene.add(avatar);
-  cap(avatar, 0.15, 0.24, 0, 1.17, 0.12, shirt, [1.2, 1, 0.72]); sph(avatar, 0.17, 0, 0.92, 0.12, trouser, [1.08, 0.75, 0.7]);   // chest and hips
-  cap(avatar, 0.05, 0.05, 0, 1.47, 0.1, skin); sph(avatar, 0.105, 0, 1.6, 0.07, skin, [0.9, 1.1, 1]);   // neck and head: you look out from inside it, it only shows in your shadow
+  cap(avatar, 0.15, 0.2, 0, 1.21, 0.12, shirt, [1.3, 1, 0.8]); sph(avatar, 0.165, 0, 1.03, 0.115, shirt, [1.12, 1.05, 0.82]); sph(avatar, 0.17, 0, 0.9, 0.12, shorts, [1.1, 0.75, 0.78]);   // chest, the shirt hanging over the waist, hips
+  [-1, 1].forEach(function (sd) { sph(avatar, 0.09, sd * 0.11, 1.405, 0.12, shirt, [1.35, 0.5, 0.85]); });   // shoulders sloping to the neck
+  var collar = put(avatar, new THREE.TorusGeometry(0.058, 0.012, 8, 24), 0, 1.455, 0.11, shirt); collar.rotation.x = Math.PI / 2;
+  cap(avatar, 0.052, 0.05, 0, 1.475, 0.1, skin); sph(avatar, 0.105, 0, 1.6, 0.07, skin, [0.9, 1.1, 1]);   // neck and head. You look out from inside the head,
+  var hd = new THREE.Group(); avatar.add(hd);   // so the face and hair are drawn only in mirrors (layer 1), never in your own view
+  put(hd, new THREE.SphereGeometry(0.111, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.46), 0, 1.612, 0.08, hair, [0.94, 1.12, 1.04]);
+  [[0, 0.118, -0.01, 0.036], [-0.04, 0.112, 0.0, 0.034], [0.04, 0.112, 0.0, 0.034], [-0.02, 0.122, 0.05, 0.036], [0.025, 0.122, 0.05, 0.036], [0, 0.112, 0.1, 0.036], [-0.06, 0.095, 0.05, 0.032], [0.06, 0.095, 0.05, 0.032], [-0.03, 0.1, -0.035, 0.03], [0.03, 0.1, -0.035, 0.03]].forEach(function (q) { sph(hd, q[3], q[0], 1.6 + q[1], 0.07 + q[2], hair); });   // thick, slightly curly top
+  put(hd, new THREE.SphereGeometry(0.1075, 28, 14, 0, Math.PI * 2, Math.PI * 0.66, Math.PI * 0.34), 0, 1.6, 0.068, hair, [0.92, 1.12, 1.02]);   // short full beard along the jaw
+  put(hd, new THREE.BoxGeometry(0.05, 0.012, 0.012), 0, 1.566, -0.034, hair);   // moustache
+  [-1, 1].forEach(function (sd) { sph(hd, 0.022, sd * 0.095, 1.6, 0.08, skin, [0.45, 1, 0.75]); sph(hd, 0.013, sd * 0.034, 1.615, -0.021, white); sph(hd, 0.0075, sd * 0.034, 1.615, -0.031, m("#2a1c12", 0.3));
+    var br = put(hd, new THREE.BoxGeometry(0.036, 0.008, 0.012), sd * 0.035, 1.637, -0.03, hair); br.rotation.z = -sd * 0.08; });
+  sph(hd, 0.015, 0, 1.59, -0.04, skin, [0.85, 1.4, 1]);   // nose
+  hd.traverse(function (o) { o.layers.set(1); });
+  setTimeout(function () { avatar.traverse(function (o) { o.frustumCulled = false; }); }, 0);   // always drawn: it is tiny, and mirrors must never lose it
   [-1, 1].forEach(function (sd) {
-    var hip = new THREE.Group(); hip.position.set(sd * 0.095, 0.86, 0.1); avatar.add(hip); cap(hip, 0.078, 0.3, 0, -0.21, 0, trouser);
-    var knee = new THREE.Group(); knee.position.set(0, -0.44, 0); hip.add(knee); sph(knee, 0.07, 0, 0, 0, trouser); cap(knee, 0.058, 0.27, 0, -0.19, 0, trouser, [1, 1, 1.1]);
-    var sh1 = cap(knee, 0.05, 0.15, 0, -0.375, -0.06, shoe, [0.95, 1, 0.8]); sh1.rotation.x = Math.PI / 2; sh1.scale.set(0.95, 1, 0.75);
-    put(knee, new THREE.BoxGeometry(0.094, 0.018, 0.24), 0, -0.412, -0.06, sole);
+    var hip = new THREE.Group(); hip.position.set(sd * 0.095, 0.86, 0.1); avatar.add(hip); cap(hip, 0.066, 0.3, 0, -0.21, 0, skin); cap(hip, 0.086, 0.2, 0, -0.16, 0, shorts, [1.06, 1, 1.05]);   // thigh, in shorts to just above the knee
+    var knee = new THREE.Group(); knee.position.set(0, -0.44, 0); hip.add(knee); sph(knee, 0.063, 0, 0, 0, skin); cap(knee, 0.048, 0.25, 0, -0.18, 0, skin); sph(knee, 0.056, 0, -0.13, 0.014, skin, [0.95, 1.7, 1]);   // knee, shin and calf
+    cap(knee, 0.046, 0.05, 0, -0.325, 0, sock);
+    var sh1 = cap(knee, 0.052, 0.15, 0, -0.372, -0.06, shoe); sh1.rotation.x = Math.PI / 2; sh1.scale.set(0.95, 1, 0.72);
+    var so = cap(knee, 0.047, 0.16, 0, -0.404, -0.06, sole); so.rotation.x = Math.PI / 2; so.scale.set(1, 1, 0.36); cap(knee, 0.043, 0.02, 0, -0.35, 0.01, shoe);   // a rounded sole that follows the shoe, just a rim of it showing
     legs.push({ hip: hip, knee: knee, sd: sd });
-    var sh = new THREE.Group(); sh.position.set(sd * 0.225, 1.38, 0.12); avatar.add(sh); sph(sh, 0.062, 0, 0, 0, shirt); cap(sh, 0.05, 0.17, 0, -0.14, 0, shirt);
-    cap(sh, 0.038, 0.22, 0, -0.42, 0, skin, [1, 1, 0.9]); sph(sh, 0.043, 0, -0.285, 0, skin);   // forearm and elbow
+    var sh = new THREE.Group(); sh.position.set(sd * 0.235, 1.38, 0.12); avatar.add(sh); sph(sh, 0.068, 0, 0, 0, shirt); cap(sh, 0.058, 0.09, 0, -0.1, 0, shirt);   // shoulder and short sleeve
+    cap(sh, 0.047, 0.17, 0, -0.16, 0, skin); sph(sh, 0.044, 0, -0.285, 0, skin); cap(sh, 0.037, 0.22, 0, -0.42, 0, skin, [1, 1, 0.9]); sph(sh, 0.045, 0, -0.34, 0, skin, [1, 1.7, 0.95]);   // upper arm, elbow, forearm
+    if (sd < 0) { var wb = put(sh, new THREE.CylinderGeometry(0.039, 0.039, 0.026, 20), 0, -0.535, 0, black, [1, 1, 0.9]); put(sh, new THREE.BoxGeometry(0.012, 0.042, 0.036), -0.04, -0.535, 0, black); }   // black watch on the left wrist
     var hg = new THREE.Group(); hg.position.set(0, -0.6, 0); sh.add(hg); sph(hg, 0.05, 0, 0, 0, skin, [0.5, 1, 0.95]);   // hand: palm,
     var fg = new THREE.Group(); fg.position.set(0, -0.045, 0); hg.add(fg); for (var fi = 0; fi < 4; fi++) cap(fg, 0.0095, 0.05, 0, -0.03, -0.033 + fi * 0.022, skin);   // fingers that can curl,
     var th = cap(hg, 0.011, 0.035, -sd * 0.012, -0.01, -0.055, skin); th.rotation.x = 0.7;   // and thumb
@@ -426,13 +489,13 @@ function standUp() { var p = freeSpot(sitting.back[0], sitting.back[1]); camera.
 function canSit(res) { return !!(res && res.item && res.obj && res.dist <= REACH && (res.item.c === "seat" || res.item.c === "sleep")); }
 function stepWalk(dt) {
   if (sitting) { var tu = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += tu * dt * 1.9;
-    if (!tvMenu && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown || keys.KeyA || keys.KeyD)) standUp();
+    if (!tvMenu && (keys.KeyW || keys.ArrowUp || keys.KeyS || keys.ArrowDown || keys.KeyA || keys.KeyD || joy.f || joy.s)) standUp();
     else { camera.position.y = sitting.eye; camera.rotation.order = "YXZ"; camera.rotation.set(pitch, yaw, 0); poseAvatar(dt, 0); return; } }
   var moved = 0;
   var turn = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0); yaw += turn * dt * 1.9;
-  var f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); if (tvMenu) f = s = 0;   // the TV menu is open: the walk keys steer it instead
+  var f = ((keys.KeyW || keys.ArrowUp) ? 1 : 0) - ((keys.KeyS || keys.ArrowDown) ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0); f = Math.max(-1, Math.min(1, f + joy.f)); s = Math.max(-1, Math.min(1, s + joy.s)); if (tvMenu) f = s = 0;   // the TV menu is open: the walk keys steer it instead
   if (f || s) {
-    var sp = (crouch > 0.5 ? 1.1 : keys.ShiftLeft || keys.ShiftRight ? 4.0 : 2.0) * dt / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    var sp = (crouch > 0.5 ? 1.1 : keys.ShiftLeft || keys.ShiftRight ? 4.0 : 2.0) * dt * Math.min(1, Math.hypot(f, s)) / Math.hypot(f, s), fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     var dx = (fx * f - fz * s) * sp, dz = (fz * f + fx * s) * sp, x = camera.position.x, z = camera.position.z;
     var ox = x, oz = z; if (free(x + dx, z)) x += dx; if (free(x, z + dz)) z += dz; camera.position.x = x; camera.position.z = z;
     moved = Math.hypot(x - ox, z - oz); strideLeft -= moved; if (strideLeft <= 0) { strideLeft = 0.68; footstep(); }
@@ -462,17 +525,19 @@ function stepDoors(dt) {
 var mirrors = [], MIRMAX = 2, vcam = new THREE.PerspectiveCamera(), mN = new THREE.Vector3(), mP = new THREE.Vector3(), mV = new THREE.Vector3(), mT = new THREE.Vector3(), mQ = new THREE.Vector4(), mPl = new THREE.Plane(), mPl4 = new THREE.Vector4(), mRot = new THREE.Matrix4();
 function findMirrors() {
   mirrors.forEach(function (m) { if (m.mesh.material === m.sm) m.mesh.material = m.base; if (m.rt) m.rt.dispose(); if (m.sm) m.sm.dispose(); }); mirrors = [];
+  if (!gfx.mir) return;
   world.traverse(function (o) { var m = o.material; if (!o.isMesh || !m || Array.isArray(m) || !m.userData || !m.userData.mirror) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); var bb = o.geometry.boundingBox, sz = bb.getSize(new THREE.Vector3()), ax = sz.x <= sz.y && sz.x <= sz.z ? "x" : sz.y <= sz.z ? "y" : "z";
     mirrors.push({ mesh: o, base: m, ax: ax, half: sz[ax] / 2, c: bb.getCenter(new THREE.Vector3()), tint: m.userData.tv ? m.userData.mirror : 0.92, rt: null, sm: null, live: false }); });
 }
 function mirrorMat(q) {
-  q.rt = new THREE.WebGLRenderTarget(768, 768, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  q.rt = new THREE.WebGLRenderTarget(1024, 1024, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   q.sm = new THREE.ShaderMaterial({ side: THREE.DoubleSide, toneMapped: false, uniforms: { tD: { value: q.rt.texture }, tm: { value: new THREE.Matrix4() }, k: { value: q.tint } },
     vertexShader: "uniform mat4 tm; varying vec4 vU; void main() { vU = tm * modelMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: "uniform sampler2D tD; uniform float k; varying vec4 vU; void main() { vec3 c = texture2DProj(tD, vU).rgb * k; gl_FragColor = vec4(pow(c, vec3(1.0 / 2.2)), 1.0); }" });
 }
 function tvPicture(q) { return q.mesh.userData.tvScreen && q.mesh.userData.on; }
+var MIRNOCLIP = [];
 function renderMirrors() {
   var want = []; if (walking) { camera.updateMatrixWorld(); mirrors.forEach(function (q) { var o = q.mesh, vis = true; for (var p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis || tvPicture(q)) return;
     mN.set(0, 0, 0); mN[q.ax] = 1; mN.transformDirection(o.matrixWorld); mP.copy(q.c).applyMatrix4(o.matrixWorld); mV.copy(camera.position).sub(mP); var side = mV.dot(mN) >= 0 ? 1 : -1, d = mV.length();
@@ -483,15 +548,13 @@ function renderMirrors() {
   var auto = renderer.shadowMap.autoUpdate, rt0 = renderer.getRenderTarget(); renderer.shadowMap.autoUpdate = false;
   want.forEach(function (q) { q.mesh.visible = false; });
   want.forEach(function (q) {
-    mV.copy(q.p).sub(camera.position); mV.reflect(q.n).negate().add(q.p); mRot.extractRotation(camera.matrixWorld); mT.set(0, 0, -1).applyMatrix4(mRot).add(camera.position); mT.sub(q.p).reflect(q.n).negate().add(q.p);
-    vcam.position.copy(mV); vcam.up.set(0, 1, 0).applyMatrix4(mRot).reflect(q.n); vcam.lookAt(mT); vcam.far = camera.far; vcam.updateMatrixWorld(); vcam.projectionMatrix.copy(camera.projectionMatrix);
+    mV.copy(q.p).sub(camera.position); mV.reflect(q.n).negate().add(q.p); mRot.extractRotation(camera.matrixWorld); mT.set(0, 0, -1).applyMatrix4(mRot).add(camera.position); mT.sub(q.p).reflect(q.n).add(q.p);
+    vcam.position.copy(mV); vcam.up.set(0, 1, 0).applyMatrix4(mRot).reflect(q.n); vcam.lookAt(mT); vcam.far = camera.far; vcam.updateMatrixWorld(); vcam.fov = Math.min(125, camera.fov + 26); vcam.aspect = Math.max(1, camera.aspect); vcam.near = 0.05; vcam.updateProjectionMatrix();   // a little wider than your own view, so the mirror is always fully covered, even from close up
     q.sm.uniforms.tm.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(vcam.projectionMatrix).multiply(vcam.matrixWorldInverse);
-    mPl.setFromNormalAndCoplanarPoint(q.n, q.p).applyMatrix4(vcam.matrixWorldInverse); mPl4.set(mPl.normal.x, mPl.normal.y, mPl.normal.z, mPl.constant);   // cut the picture at the mirror's surface, so nothing behind it shows
-    var pr = vcam.projectionMatrix.elements; mQ.x = (Math.sign(mPl4.x) + pr[8]) / pr[0]; mQ.y = (Math.sign(mPl4.y) + pr[9]) / pr[5]; mQ.z = -1; mQ.w = (1 + pr[10]) / pr[14]; mPl4.multiplyScalar(2 / mPl4.dot(mQ));
-    pr[2] = mPl4.x; pr[6] = mPl4.y; pr[10] = mPl4.z + 1; pr[14] = mPl4.w;
-    renderer.setRenderTarget(q.rt); renderer.clear(); renderer.render(scene, vcam);
+    mPl.setFromNormalAndCoplanarPoint(q.n, q.p); renderer.clippingPlanes = [mPl];   // cut the picture at the mirror's surface, so nothing behind it shows
+    renderer.setRenderTarget(q.rt); renderer.clear(); vcam.layers.enable(1); renderer.render(scene, vcam);
   });
-  want.forEach(function (q) { q.mesh.visible = true; }); renderer.setRenderTarget(rt0); renderer.shadowMap.autoUpdate = auto;
+  renderer.clippingPlanes = MIRNOCLIP; want.forEach(function (q) { q.mesh.visible = true; }); renderer.setRenderTarget(rt0); renderer.shadowMap.autoUpdate = auto;
 }
 // the TV: tap the screen to switch it on. It plays a built-in moving test picture, or a video file of your own chosen with the toolbar button
 var tvCan = document.createElement("canvas"); tvCan.width = 640; tvCan.height = 360; var tvTex = new THREE.CanvasTexture(tvCan); tvTex.encoding = THREE.sRGBEncoding; var tvVid = null, tvVidTex = null, tvMat = new THREE.MeshBasicMaterial({ map: tvTex, toneMapped: false });
@@ -601,7 +664,7 @@ function stopWalk() { moveEnd();
   walking = false; sitting = null; feet = 0; vy = 0; crouch = 0; crouchHold = false; if (avatar) avatar.visible = false; controls.enabled = true; aim.hidden = true; info.hidden = true; if (document.pointerLockElement) document.exitPointerLock();
   camera.fov = 40; camera.near = 0.1; camera.rotation.order = "XYZ"; camera.updateProjectionMatrix(); applyWalls(); toolbarState(); applyLight(); setView("3d"); syncUrl();
 }
-window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && e.code === "KeyG") { if (moving) moveEnd(); else { var apm = aimPoint(), rsm = pickAt(apm[0], apm[1]); if (rsm && rsm.dist <= REACH + 1) moveStart(rsm); } } if (walking && !moving && !e.repeat && e.code === "Backspace") { var apb = aimPoint(), rsb = pickAt(apb[0], apb[1]), gb = pieceOf(rsb); if (gb && (moved[rsb.room.id] || {})[moveKey(gb.userData.piece)]) { moveReset(rsb.room.id, gb.userData.piece); toolbarState(); } } if (walking && moving && e.code === "KeyR") { moving.ry0 += (e.shiftKey ? -1 : 1) * Math.PI / 12; } if (walking && !e.repeat && e.code === "KeyX") sitAt(); if (walking && e.code === "KeyT") stepHour(e.shiftKey ? -1 : 1); if (walking && !e.repeat && e.code === "KeyV") setFull(!document.body.classList.contains("immerse")); if (walking && !e.repeat && e.code === "KeyQ") putDown(); if (walking && !e.repeat && e.code === "KeyR" && held && held.userData.remote) tvMenuSet(!tvMenu); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
+window.addEventListener("keydown", function (e) { if (/SELECT|INPUT|TEXTAREA/.test(e.target.tagName)) return; keys[e.code] = true; if (walking && /^Arrow|Space/.test(e.code)) e.preventDefault(); if (e.code === "Escape" && pk) { closePicker(); return; } if (walking && e.code === "Escape" && !document.pointerLockElement) stopWalk(); if (walking && !e.repeat && e.code === "KeyG") { if (moving) moveEnd(); else { var apm = aimPoint(), rsm = pickAt(apm[0], apm[1]); if (rsm && rsm.dist <= REACH + 1) moveStart(rsm); } } if (walking && !moving && !e.repeat && e.code === "Backspace") { var apb = aimPoint(), rsb = pickAt(apb[0], apb[1]), gb = pieceOf(rsb); if (gb && (moved[rsb.room.id] || {})[moveKey(gb.userData.piece)]) { moveReset(rsb.room.id, gb.userData.piece); toolbarState(); } } if (walking && moving && e.code === "KeyR") { moving.ry0 += (e.shiftKey ? -1 : 1) * Math.PI / 12; } if (walking && !e.repeat && e.code === "KeyX") sitAt(); if (walking && e.code === "KeyT") stepHour(e.shiftKey ? -1 : 1); if (walking && !e.repeat && e.code === "KeyV") setFull(!document.body.classList.contains("immerse")); if (walking && !e.repeat && e.code === "KeyQ") putDown(); if (walking && !e.repeat && e.code === "KeyR" && held && held.userData.remote) tvMenuSet(!tvMenu); if (walking && !e.repeat && (e.code === "KeyE" || e.code === "Enter")) { var ap = aimPoint(); useAt(ap[0], ap[1]); }
   if (walking && !e.repeat && e.code === "KeyF") { if (!menu.hidden) closeMenu(); else { var ac = aimPoint(); changeAt(ac[0], ac[1]); } } });
 window.addEventListener("keyup", function (e) { keys[e.code] = false; });
 window.addEventListener("blur", function () { keys = {}; });
@@ -642,12 +705,120 @@ function pieces(opt) {
     return '<li><i style="background:' + CAT[it.c] + '"></i><span>' + esc(it.n) + (it.k ? "<small>" + esc(it.k) + "</small>" : "") + '</span><span class="sz">' + esc(it.s) + "</span></li>"; }).join("") + "</ul>";
 }
 var TOUCHY = !!(window.matchMedia && matchMedia("(pointer: coarse)").matches);
-var openSec = {};   // which fold-out sections the visitor has opened, kept across redraws
+// ---- ceramics from the catalogue, per room: one for the floor, one for the walls
+var CER = window.CERAMICS || [], cerF = {}, cerW = {};
+try { var cq0 = JSON.parse(localStorage.getItem(KEY + "-cer") || "{}") || {}; cerF = cq0.f || {}; cerW = cq0.w || {}; } catch (e) {}
+try { [["cerf", cerF], ["cerw", cerW]].forEach(function (f) { var qd = new URLSearchParams(location.search).get(f[0]); if (qd) qd.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = parseInt(d > 0 ? t.slice(d + 1) : t, 10); if (v >= 1 && v <= CER.length) f[1][id] = v - 1; }); }); } catch (e) {}
+function applyCer() { SK.cer = {}; ROOMS.forEach(function (r) { var ok = function (v) { return v != null && v >= 0 && v < CER.length ? v : null; }; SK.cer[r.id] = { floor: ok(cerF[r.id]), wall: ok(cerW[r.id]) }; }); }
+function setCer(kind, rid, id) { var m = kind === "floor" ? cerF : cerW; if (id == null) delete m[rid]; else m[rid] = id; applyCer(); save(); syncUrl(); build(); panel(); }
+applyCer(); SK.onTex = function () { draw(); };
+// ---- the picker: a side sheet for walls, floors and ceilings, with every choice, a preview and the tile's full details. It replaces the ring menu for those surfaces
+var pickerEl = document.createElement("div"); pickerEl.id = "picker"; pickerEl.hidden = true; document.querySelector("aside").appendChild(pickerEl);
+var pk = null, PKLOOK = ["Plain, cement & soft stone", "Marble & veined stone", "Wood look", "Decor & pattern"];
+function roomOf(id) { return ROOMS.filter(function (r) { return r.id === id; })[0]; }
+function openPicker(kind, rid, extra) { if (document.pointerLockElement) document.exitPointerLock(); document.body.classList.add("picking"); var asd = document.querySelector("aside"); asd.scrollTop = 0; if (window.innerWidth <= 900) setTimeout(function () { asd.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); var cur = kind === "floor" ? cerF[rid] : kind === "wall" ? cerW[rid] : null;
+  pk = { kind: kind, rid: rid, id: extra && extra.id, zone: extra && extra.zone, title: extra && extra.title, tab: kind === "item" || kind === "door" ? kind : kind === "ceil" ? "ceil" : cur != null ? "cer" : kind === "wall" ? "paint" : "built", f: { use: kind === "floor" ? "floor" : "wall", look: "", fam: "", size: "", fin: "", q: "" }, limit: 60 }; pickerEl.hidden = false; drawPicker(); }
+function closePicker() { document.body.classList.remove("picking"); pk = null; pickerEl.hidden = true; pickerEl.innerHTML = ""; }
+function pkCur() { return pk.kind === "floor" ? cerF[pk.rid] : cerW[pk.rid]; }
+function pkList() { var f = pk.f, q = f.q.trim().toLowerCase(); return CER.filter(function (t) { return (!f.use || t.use === f.use || t.use === "both") && (!f.look || t.look === f.look) && (!f.fam || t.fam === f.fam) && (!f.size || t.size === f.size) && (!f.fin || t.fin === f.fin) && (!q || (t.name + " " + t.col).toLowerCase().indexOf(q) >= 0); }); }
+function pkOpts(key, label, vals) { return '<label class="pksel"><span>' + label + '</span><select data-pkf="' + key + '"><option value="">All</option>' + vals.map(function (v) { return '<option value="' + esc(v[0]) + '"' + (pk.f[key] === v[0] ? " selected" : "") + ">" + esc(v[1]) + "</option>"; }).join("") + "</select></label>"; }
+function pkCount(key, base) { var c = {}; base.forEach(function (t) { c[t[key]] = (c[t[key]] || 0) + 1; }); return Object.keys(c).filter(function (k) { return k; }).sort(function (x, y) { return c[y] - c[x]; }).map(function (k) { return [k, k + " (" + c[k] + ")"]; }); }
+function pkSelHtml() { var id = pkCur(), t = id != null ? CER[id] : null, r = roomOf(pk.rid); if (!t) return '<p class="muted">No ceramic chosen for ' + (pk.kind === "floor" ? "this floor" : "these walls") + " yet. Pick one below to see it in the room, with all its details here.</p>";
+  var area = pk.kind === "floor" ? r.W * r.D : 2 * (r.W + r.D) * 2.8, n = Math.ceil(area / (t.w * t.h / 10000) * 1.1), rows = [["Collection", t.col], ["Tile", t.name], ["Size", t.size], ["Made for", t.use === "both" ? "floor and wall" : t.use], ["Type", t.kind], ["Surface", t.fin], ["Edge", t.edge], ["Thickness", t.thk], ["Water absorption", t.abs], ["Wear class (PEI)", t.pei], ["Slip test (SRT)", t.srt], ["Look", t.look], ["Colour family", t.fam]].filter(function (q) { return q[1]; });
+  return '<div class="pkbig"><img src="tiles/t/' + t.id + '.jpg" alt=""><div><b>' + esc(t.name) + "</b><span>" + esc(t.col) + " · " + t.size + "</span></div></div><table>" + rows.map(function (q) { return "<tr><th>" + q[0] + "</th><td>" + esc(String(q[1])) + "</td></tr>"; }).join("") + "</table>" +
+    '<p class="muted">' + (pk.kind === "floor" ? "Floor of " : "All walls of ") + esc(r.short || r.name) + ": about " + area.toFixed(1) + " m²" + (pk.kind === "wall" ? " before taking off doors and windows" : "") + ", roughly " + n + " tiles with 10% for cuts." + (t.use !== "both" && t.use !== pk.kind ? " <b>Note:</b> the maker lists this one for " + t.use + "s." : "") + '</p><div class="pkrow"><a class="chip" target="_blank" rel="noopener" href="' + esc(t.url) + '">Open on Cleopatra’s site</a><button type="button" class="chip" data-pk="nocer">Remove ceramic</button></div>'; }
+function pkGridHtml() { var list = pkList(), cur = pkCur(); return '<p class="muted" id="pkcount">' + list.length + " tile" + (list.length === 1 ? "" : "s") + '</p><div class="pkgrid">' + list.slice(0, pk.limit).map(function (t) { return '<button type="button" class="pkt" data-pkid="' + t.id + '" aria-pressed="' + (t.id === cur) + '" title="' + esc(t.name + " · " + t.col) + '"><img loading="lazy" src="tiles/s/' + t.id + '.jpg" alt=""><b>' + esc(t.name) + "</b><small>" + t.size + " · " + (t.fin || "—") + "</small></button>"; }).join("") + "</div>" + (list.length > pk.limit ? '<button type="button" class="chip" data-pk="more">Show more (' + (list.length - pk.limit) + " left)</button>" : ""); }
+// ---- mini previews: the choice is built for real and photographed once with the page's own renderer, then kept
+var thRT = null, thScene = null, thCam = null, thCache = {}, thFn = {}, thBusy = false, THW = 360, THH = 270, THBLANK = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+function thRender(objs, pos, tgt, fov) {
+  if (!thRT) { thRT = new THREE.WebGLRenderTarget(THW, THH); thRT.texture.encoding = THREE.sRGBEncoding; thScene = new THREE.Scene(); thScene.environment = ENV0; thScene.background = new THREE.Color("#dfe4e2").convertSRGBToLinear(); var hl = new THREE.HemisphereLight(0xffffff, 0xa8a096, 0.38), dl = new THREE.DirectionalLight(0xffffff, 0.45); dl.position.set(2, 5, 3); thScene.add(hl); thScene.add(dl); thCam = new THREE.PerspectiveCamera(40, THW / THH, 0.05, 80); }
+  objs.forEach(function (o) { thScene.add(o); }); thCam.fov = fov; thCam.position.copy(pos); thCam.lookAt(tgt); thCam.updateProjectionMatrix();
+  var rt0 = renderer.getRenderTarget(), au = renderer.shadowMap.autoUpdate, lc = renderer.localClippingEnabled; renderer.shadowMap.autoUpdate = false; renderer.localClippingEnabled = false;
+  var buf = new Uint8Array(THW * THH * 4); try { renderer.setRenderTarget(thRT); renderer.render(thScene, thCam); renderer.readRenderTargetPixels(thRT, 0, 0, THW, THH, buf); } finally { renderer.setRenderTarget(rt0); renderer.shadowMap.autoUpdate = au; renderer.localClippingEnabled = lc; objs.forEach(function (o) { thScene.remove(o); }); }
+  var cv = document.createElement("canvas"); cv.width = THW; cv.height = THH; var cx = cv.getContext("2d"), im = cx.createImageData(THW, THH); for (var y = 0; y < THH; y++) im.data.set(buf.subarray((THH - 1 - y) * THW * 4, (THH - y) * THW * 4), y * THW * 4); cx.putImageData(im, 0, 0); return cv.toDataURL("image/jpeg", 0.82); }
+function thItems(r, items) { if (!items || !items.length) return null; var root = SK.buildRoom(r, sel[r.id], items.map(function (it, i) { return Object.assign({}, it, { _id: "pv" + i }); }), flagsOf(r)), grp = new THREE.Group(); root.children.filter(function (g) { return g.userData && g.userData.piece; }).forEach(function (g) { grp.add(g); }); if (!grp.children.length) return null;
+  var bb = new THREE.Box3().setFromObject(grp), ce = bb.getCenter(new THREE.Vector3()), rad = Math.max(0.25, bb.getSize(new THREE.Vector3()).length() / 2); return thRender([grp], ce.clone().add(new THREE.Vector3(0.7, 0.62, 1).normalize().multiplyScalar(rad * 2.9)), ce, 40); }
+function thCeil(r, over, lamp) { var keep = SK.ceil[r.id], root; SK.ceil[r.id] = Object.assign({ c: keep.c, s: 0, led: 0, sp: 0, m: 7 }, over); try { root = SK.buildRoom(r, sel[r.id], [], flagsOf(r)); } finally { SK.ceil[r.id] = keep; }
+  if (root.userData.ceiling) root.userData.ceiling.visible = true; if (root.userData.cdeco) root.userData.cdeco.visible = true; var cx = r.id === "reception" ? r.W * 0.27 : r.W / 2, cz = r.D / 2;
+  var cms = root.userData.ceilMats || [], ei = cms.map(function (m) { return m.emissiveIntensity; }); cms.forEach(function (m) { m.emissiveIntensity = 0.12; });
+  try { return lamp ? thRender([root], new THREE.Vector3(cx + 1.2, 1.7, cz + 1.2), new THREE.Vector3(cx, 2.52, cz), 40) : thRender([root], new THREE.Vector3(r.W * 0.5, 0.35, r.D * 0.8), new THREE.Vector3(r.W * 0.88, 2.8, r.D * 0.08), 72); } finally { cms.forEach(function (m, i) { m.emissiveIntensity = ei[i]; }); } }
+function thImg(key, fn) { if (!(key in thCache)) thFn[key] = fn; return '<img class="th" alt="" data-th="' + esc(key) + '" src="' + (thCache[key] || THBLANK) + '">'; }
+function thPump() { if (thBusy || !pk) return; var el = null; pickerEl.querySelectorAll("img[data-th]").forEach(function (q) { if (!el && !(q.getAttribute("data-th") in thCache)) el = q; }); if (!el) return; var key = el.getAttribute("data-th"); thBusy = true;
+  setTimeout(function () { var u = null; try { u = thFn[key] ? thFn[key]() : null; } catch (e) { console.warn("preview", key, String(e && e.stack || e)); } thCache[key] = u || THBLANK; delete thFn[key]; pickerEl.querySelectorAll("img[data-th]").forEach(function (q) { if (q.getAttribute("data-th") === key) { q.src = thCache[key]; if (!u) q.classList.add("none"); } }); thBusy = false; draw(); thPump(); }, 25); }
+function pkCards(attr, arr, cur, thumb, extraAttr) { return '<div class="pkcards">' + arr.map(function (n, i) { return '<button type="button" class="pkcard" ' + attr + '="' + i + '"' + (extraAttr ? extraAttr(i) : "") + ' aria-pressed="' + (i === cur) + '">' + thumb(i) + "<b>" + esc(n.join ? n[0] : n) + "</b>" + (n.join && n[1] ? "<small>" + esc(n[1]) + "</small>" : "") + "</button>"; }).join("") + "</div>"; }
+function pkItem() { var r = roomOf(pk.rid), list = effective(r), it = null; list.forEach(function (q) { if (q._id === pk.id) it = q; }); var zone = it ? it._zone : pk.zone, groups = zone ? altsOf(r).filter(function (a) { return a.def.zone === zone; }) : [], h = "";
+  if (it && it.s) h += '<p class="muted">' + esc(it.s) + (/inch|Ø/.test(it.s) ? "" : " cm") + "</p>"; if (pk.warn) h += '<p class="pkwarn">' + pk.warn + "</p>";
+  groups.forEach(function (a) { h += "<h3>" + esc(a.def.title) + "</h3>" + pkCards("data-pksub", a.def.list.map(function (q) { return [q.short || q.name, q.short && q.name !== q.short ? q.name : ""]; }), sub[a.key], function (i) { return thImg("i|" + r.id + "|" + sel[r.id] + "|" + a.key + "|" + i, function () { return thItems(r, a.def.list[i].items); }); }, function () { return ' data-pkkey="' + a.key + '"'; }); });
+  if (it) { var tc = (tint[r.id] || {})[it._id] || 0; h += "<h3>Colour</h3>" + '<div class="pknamed">' + TINTS.map(function (w, i) { return '<button type="button" data-pktint="' + i + '" aria-pressed="' + (i === tc) + '"><i style="background:' + (w[1] || "linear-gradient(135deg,#fff 44%,#c0564b 44%,#c0564b 56%,#fff 56%)") + '"></i><span>' + esc(w[0]) + "</span></button>"; }).join("") + "</div>";
+    h += '<h3>This piece</h3><div class="pkrow">' + (walking ? '<button type="button" class="chip" data-pk="move">Move it</button>' : "") + ((moved[r.id] || {})[moveKey(it)] ? '<button type="button" class="chip" data-pk="unmove">Put back in place</button>' : "") + '<button type="button" class="chip danger" data-pk="remove">Remove</button></div>'; }
+  return h; }
+function setGfx(gk) { gfx[gk] = !gfx[gk]; try { localStorage.setItem(KEY + "-gfx", JSON.stringify(gfx)); } catch (e2) {} if (gk === "sh") { location.reload(); return; } if (gk === "hd") { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, gfx.hd ? 2 : 1.25)); resize(); } findMirrors(); draw(); }
+function dayPart() { return hour < 5 ? "Night" : hour < 7.5 ? "Sunrise" : hour < 11.5 ? "Morning" : hour < 14 ? "Midday" : hour < 17 ? "Afternoon" : hour < 19 ? "Sunset" : hour < 21 ? "Evening" : "Night"; }
+function pkSettings() { var tog = function (attr, on, title, note) { return '<button type="button" class="chip gfx" ' + attr + ' aria-pressed="' + !!on + '"><b>' + title + ": " + (on ? "on" : "off") + "</b><small>" + note + "</small></button>"; };
+  return "<h3>Lighting</h3>" + '<div class="pktabs"><button type="button" data-set="lit0" aria-pressed="' + !realLight + '">Simple</button><button type="button" data-set="lit1" aria-pressed="' + realLight + '">Realistic</button></div><p class="muted">Simple is even and fast. Realistic uses the sun through the windows and the room lamps, in walk mode.</p>' +
+    '<h3>Time of day</h3><div class="pktime"><div class="pkclock"><span id="pkicon">' + (hour >= 6 && hour < 18.5 ? "\u2600" : "\u263E") + '</span><b id="pkhour">' + hourText() + '</b><em id="pkpart">' + dayPart() + '</em></div><input type="range" min="0" max="24" step="0.5" value="' + hour + '" data-set="hour" aria-label="Time of day"><div class="pkticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div><div class="pkquick">' + [["Sunrise", 6.5], ["Noon", 12], ["Afternoon", 16], ["Sunset", 18], ["Night", 22]].map(function (q) { return '<button type="button" class="chip" data-hour="' + q[1] + '">' + q[0] + "</button>"; }).join("") + '</div></div><p class="muted">Shows in realistic lighting and on the wall clocks.</p>' +
+    '<h3>Sound</h3><div class="chips one">' + tog('data-set="snd"', soundOn, "Footsteps", "steps while walking inside") + "</div>" +
+    '<h3>Graphics and speed</h3><p class="muted">Switch extras off if the view feels slow, on if your device keeps up.</p><div class="chips one">' + tog('data-set="gmir"', gfx.mir, "Mirror reflections", "mirrors and the TV glass show the room; the heaviest extra") + tog('data-set="gsh"', gfx.sh, "Shadows", "furniture and sunlight cast shadows (the page reloads)") + tog('data-set="ghd"', gfx.hd, "Full sharpness", "draws every pixel of a high-density screen") + "</div>" +
+    '<h3>View</h3><div class="chips one">' + tog('data-set="door"', doorsOpen, "Doors open", "all doors at once; tap a door to move just that one") + (walking ? tog('data-set="full"', document.body.classList.contains("immerse"), "Full screen", "hides the top bar and this side panel while walking") : "") + "</div>" +
+    (anyMoved() ? '<h3>Furniture</h3><div class="pkrow"><button type="button" class="chip" data-set="reset">Put every moved piece back</button></div>' : ""); }
+function surfCard(kind, id) { var cer = kind === "floor" ? cerF[id] : kind === "wall" ? cerW[id] : null, t = cer != null ? CER[cer] : null, j = kind === "ceil" ? WJ[ceilc[id]] : WJ[wallc[id]];
+  var sw = t ? '<i style="background-image:url(tiles/s/' + t.id + '.jpg)"></i>' : kind === "floor" ? '<i style="background:' + FCOLS[floorc[id]][1] + '"></i>' : '<i style="background:' + j.hex + '"></i>';
+  var txt = t ? "<b>" + esc(t.name) + "</b><small>Cleopatra " + esc(t.col) + " · " + t.size + "</small>" : kind === "floor" ? "<b>" + FPATS[floorp[id]][0] + "</b><small>" + FCOLS[floorc[id]][0] + "</small>" : "<b>" + esc(j.name) + "</b><small>" + (j.code ? "Jotun " + j.code + " · " : "") + j.fam + "</small>";
+  return '<button type="button" class="surf" data-openpk="' + kind + '" data-room="' + id + '">' + sw + '<span><em>' + (kind === "wall" ? "Walls" : kind === "floor" ? "Floor" : "Ceiling") + "</em>" + (kind === "ceil" ? "<b>" + MAINL[ceilm[id]] + "</b><small>" + esc(j.name) + " \u00B7 " + CEILS[ceils[id]][0] + "</small>" : txt) + "</span><u>Change</u></button>"; }
+var JFAM = ["White", "Beige and brown", "Grey and black", "Yellow", "Peach and orange", "Red and pink", "Violet", "Blue", "Green"];
+function pkcList() { var f = pk.cf, q = f.q.trim().toLowerCase(); return WJ.map(function (j, i) { return i; }).filter(function (i) { var j = WJ[i]; return (!f.fam || j.fam === f.fam) && (!f.tone || j.tone === f.tone) && (!f.ph || j.ph) && (!q || (j.code + " " + j.name).toLowerCase().indexOf(q) >= 0); }); }
+function pkcGrid(cur) { var l = pkcList(); return '<p class="muted">' + l.length + " colour" + (l.length === 1 ? "" : "s") + '</p><div class="pkgrid">' + l.slice(0, pk.climit).map(function (i) { var j = WJ[i]; return '<button type="button" class="pkt pkc" data-pkcol="' + i + '" aria-pressed="' + (i === cur) + '" title="' + esc(WALLS[i][0]) + '"><i style="background:' + j.hex + '"></i><b>' + esc(j.name) + "</b><small>" + j.code + (j.ph ? " · photo" : "") + "</small></button>"; }).join("") + "</div>" + (l.length > pk.climit ? '<button type="button" class="chip" data-pk="cmore">Show more (' + (l.length - pk.climit) + " left)</button>" : ""); }
+function pkcSel(cur, note) { var j = WJ[cur], r = roomOf(pk.rid), rgb = hexRgb(j.hex), area = pk.kind === "ceil" ? r.W * r.D : 2 * (r.W + r.D) * 2.8, rows = [["Colour", j.name], ["Jotun code", j.code], ["Family", j.fam + (j.guess ? " (sorted by its screen colour)" : "")], ["Depth", j.tone + ", lightness " + j.lum + " of 100"], ["Screen colour", j.hex.toUpperCase() + " · RGB " + rgb.join(", ")]].filter(function (q) { return q[1]; });
+  var ph = ""; for (var n = 0; n < j.ph; n++) ph += '<img loading="lazy" src="colours/p/' + j.code + (n ? "b" : "") + '.jpg" alt="Room painted in ' + esc(j.name) + '">';
+  return '<div id="pksel"><div class="pkswatch" style="background:' + j.hex + '"></div><div class="pkbig"><div><b>' + esc(j.name) + "</b><span>" + (j.code ? "Jotun " + j.code : "Default") + "</span></div></div><table>" + rows.map(function (q) { return "<tr><th>" + q[0] + "</th><td>" + esc(String(q[1])) + "</td></tr>"; }).join("") + "</table>" + (j.desc ? "<p>" + esc(j.desc) + "</p>" : "") + (ph ? '<div class="pkphotos">' + ph + "</div>" : "") +
+    '<p class="muted">' + (note || "") + (pk.kind === "ceil" ? "Ceiling of " : "All walls of ") + esc(r.short || r.name) + ": about " + area.toFixed(1) + " m²" + (pk.kind === "ceil" ? "" : " before taking off doors and windows") + ", roughly " + Math.ceil(area * 2 / 10) + " litres for two coats (at about 10 m² per litre; check the tin). Screens only approximate paint, so try a sample on the wall first.</p>" + (j.url ? '<div class="pkrow"><a class="chip" target="_blank" rel="noopener" href="' + esc(j.url) + '">Open on Jotun’s site</a></div>' : "") + "</div>"; }
+function pkcHtml(cur, note) { var cnt = {}; WJ.forEach(function (j) { cnt[j.fam] = (cnt[j.fam] || 0) + 1; }); var f = pk.cf, sel = function (key, label, vals) { return '<label class="pksel"><span>' + label + '</span><select data-pkc="' + key + '"><option value="">All</option>' + vals.map(function (v) { return '<option value="' + esc(v[0]) + '"' + (String(f[key]) === v[0] ? " selected" : "") + ">" + esc(v[1]) + "</option>"; }).join("") + "</select></label>"; };
+  return pkcSel(cur, note) + '<h3>Jotun interior colours</h3><input type="search" class="pkq" placeholder="Search by colour name or code" value="' + esc(f.q) + '" data-pkc="q"><div class="pkfams">' + [["", "All", "linear-gradient(135deg,#f2f1e8,#b9af9f,#657078)"]].concat(JFAM.map(function (n) { var m = WJ.filter(function (j) { return j.fam === n && j.tone !== "Dark"; }); return [n, n + " (" + (cnt[n] || 0) + ")", (m[Math.floor(m.length * 0.7)] || { hex: "#888" }).hex]; })).map(function (q) { return '<button type="button" data-pkfam="' + q[0] + '" aria-pressed="' + (f.fam === q[0]) + '"><i style="background:' + q[2] + '"></i>' + q[1] + "</button>"; }).join("") + '</div><div class="pkfilters">' + sel("tone", "Depth", [["Light", "Light"], ["Medium", "Medium"], ["Dark", "Dark"]]) + sel("ph", "Room photos", [["1", "Only colours with photos"]]) + '</div><div id="pkcres">' + pkcGrid(cur) + "</div>"; }
+function drawPicker() { if (!pk) return; if (!pk.cf) { pk.cf = { fam: "", tone: "", ph: "", q: "" }; pk.climit = 90; } var r = roomOf(pk.rid), id = pk.rid, pit = null; if (pk.kind === "item") effective(r).forEach(function (q) { if (q._id === pk.id) pit = q; }); var h = '<div class="pkhead"><button type="button" class="pkback" data-pk="close">\u2039 Back</button><b>' + (pk.kind === "settings" ? "Settings" : pk.kind === "item" ? esc(pit ? pit.n : pk.title || "Piece") : pk.kind === "door" ? esc(pk.title || "Door") : (pk.kind === "floor" ? "Floor" : pk.kind === "wall" ? "Walls" : "Ceiling and lights") + " \u00B7 " + esc(r.short || r.name)) + "</b></div>";
+  var tabs = pk.kind === "wall" ? [["paint", "Paint"], ["cer", "Ceramic tiles"]] : pk.kind === "floor" ? [["built", "Wood and patterns"], ["cer", "Ceramic tiles"]] : [];
+  if (tabs.length) h += '<div class="pktabs">' + tabs.map(function (t) { return '<button type="button" data-pktab="' + t[0] + '" aria-pressed="' + (pk.tab === t[0]) + '">' + t[1] + "</button>"; }).join("") + "</div>";
+  var named = function (attr, arr, cur) { return '<div class="pknamed">' + arr.map(function (w, i) { return '<button type="button" ' + attr + '="' + i + '" aria-pressed="' + (i === cur) + '"><i style="background:' + w[1] + '"></i><span>' + esc(w[0]) + "</span></button>"; }).join("") + "</div>"; };
+  var chips = function (attr, arr, cur) { return '<div class="chips one">' + arr.map(function (n, i) { return '<button type="button" class="chip" ' + attr + '="' + i + '" aria-pressed="' + (i === cur) + '">' + esc(n.join ? n[0] : n) + "</button>"; }).join("") + "</div>"; };
+  if (pk.kind === "settings") h += pkSettings();
+  else if (pk.tab === "item") h += pkItem();
+  else if (pk.tab === "door") h += "<h3>Door colour</h3>" + named("data-pkdc", DOORC, doorc[id]) + "<h3>Handle</h3>" + chips("data-pkdh", DOORH, doorh[id]);
+  else if (pk.tab === "paint") { h += (cerW[id] != null ? '<p class="muted">These walls are tiled with ' + esc(CER[cerW[id]].name) + ". Choosing a paint colour takes the tiles off.</p>" : "") + pkcHtml(wallc[id], "");
+    if (id in TILEROOMS) h += "<h3>Simple drawn tile patterns</h3>" + chips("data-pktile", TILES, tilec[id]); }
+  else if (pk.tab === "built") h += (cerF[id] != null ? '<p class="muted">This floor is laid with ' + esc(CER[cerF[id]].name) + ". Choosing a pattern here takes the ceramic off.</p>" : "") + "<h3>Pattern</h3>" + chips("data-pkfp", FPATS, cerF[id] != null ? -1 : floorp[id]) + "<h3>Colour</h3>" + named("data-pkfc", FCOLS, cerF[id] != null ? -1 : floorc[id]);
+  else if (pk.tab === "ceil") { var ck = "c|" + id + "|" + sel[id] + "|" + ceilc[id] + "|", cth = function (o, lamp) { return thImg(ck + Object.keys(o).map(function (k) { return k + o[k]; }).join("-"), function () { return thCeil(r, o, lamp); }); };
+    h += "<h3>Main light</h3>" + '<p class="muted">' + r0name(id) + ".</p>" + pkCards("data-pkcm", MAINL, ceilm[id], function (i) { return cth({ m: i }, true); }) + "<h3>Ceiling type</h3>" + pkCards("data-pkcs", CEILS, ceils[id], function (i) { return cth({ s: i }); }) + "<h3>LED lights</h3>" + pkCards("data-pkcl", CLED, ceill[id], function (i) { return cth({ led: i }); }) + "<h3>Spotlights</h3>" + pkCards("data-pkcp", CSPOT, ceilp[id], function (i) { return cth({ sp: i, s: i === 2 ? 2 : 0 }); }) + "<h3>Ceiling colour</h3>" + pkcHtml(ceilc[id], ""); }
+  else { var base = CER.filter(function (t) { return !pk.f.use || t.use === pk.f.use || t.use === "both"; });
+    h += '<div id="pksel">' + pkSelHtml() + '</div><h3>Cleopatra Ceramics catalogue</h3><input type="search" class="pkq" placeholder="Search by tile or collection name" value="' + esc(pk.f.q) + '" data-pkf="q"><div class="pkfilters">' +
+      pkOpts("use", "Made for", [["floor", "Floor"], ["wall", "Wall"]]) + pkOpts("look", "Look", PKLOOK.map(function (l) { return [l, l]; })) + pkOpts("fam", "Colour", pkCount("fam", base)) + pkOpts("size", "Size", pkCount("size", base)) + pkOpts("fin", "Surface", pkCount("fin", base)) + '</div><div id="pkres">' + pkGridHtml() + "</div>"; }
+  pickerEl.innerHTML = h; thPump(); }
+pickerEl.addEventListener("input", function (e) { if (!pk || !e.target.getAttribute) return; if (e.target.getAttribute("data-set") === "hour") { hour = +e.target.value; try { localStorage.setItem("walkHour", hour); } catch (e3) {} timeIn.value = hour; applyLight(); toolbarState(); document.getElementById("pkhour").textContent = hourText(); document.getElementById("pkpart").textContent = dayPart(); document.getElementById("pkicon").textContent = hour >= 6 && hour < 18.5 ? "\u2600" : "\u263E"; return; } var fc = e.target.getAttribute("data-pkc"); if (fc) { pk.cf[fc] = e.target.value; pk.climit = 90; if (fc === "q") document.getElementById("pkcres").innerHTML = pkcGrid(pk.kind === "ceil" ? ceilc[pk.rid] : wallc[pk.rid]); else drawPicker(); return; } var f = e.target.getAttribute("data-pkf"); if (!f) return; pk.f[f] = e.target.value; pk.limit = 60; if (f === "q") document.getElementById("pkres").innerHTML = pkGridHtml(); else drawPicker(); });
+pickerEl.addEventListener("click", function (e) { if (!pk) return; var b = e.target.closest("button"); if (!b) return; var id = pk.rid, g = function (n) { return b.hasAttribute(n) ? +b.getAttribute(n) : null; }, v;
+  if (b.getAttribute("data-pk") === "close") { closePicker(); return; } if (b.getAttribute("data-pk") === "more") { pk.limit += 120; document.getElementById("pkres").innerHTML = pkGridHtml(); return; }
+  if (b.hasAttribute("data-hour")) { hour = +b.getAttribute("data-hour"); try { localStorage.setItem("walkHour", hour); } catch (e5) {} timeIn.value = hour; applyLight(); toolbarState(); drawPicker(); return; }
+  var st = b.getAttribute("data-set"); if (st) { if (st === "lit0" || st === "lit1") { realLight = st === "lit1"; try { localStorage.setItem("walkLight", realLight ? "1" : "0"); } catch (e4) {} applyLight(); } else if (st === "snd") bSnd.click(); else if (st === "door") bDoor.click(); else if (st === "full") setFull(!document.body.classList.contains("immerse")); else if (st === "reset") bBack.click(); else if (st.charAt(0) === "g") setGfx(st.slice(1)); toolbarState(); if (pk) drawPicker(); return; }
+  if (pk.kind === "item") { var ir = roomOf(id), ia = b.getAttribute("data-pk"), mit = null, mg = null; pk.warn = "";
+    if (b.hasAttribute("data-pksub")) { var kk = b.getAttribute("data-pkkey"), ks = +b.getAttribute("data-pksub"), why = ks !== sub[kk] && clashOf(ir, kk, ks); if (why) pk.warn = "<b>Doesn\u2019t fit there.</b> It would hit " + esc(why) + ". Move that first."; else { sub[kk] = ks; hidden[id] = hidden[id].filter(function (q) { return q.replace(/\d+$/, "") !== kk; }); save(); syncUrl(); build(); panel(); } drawPicker(); return; }
+    if (b.hasAttribute("data-pktint")) { tint[id] = tint[id] || {}; var tv = +b.getAttribute("data-pktint"); if (tv) tint[id][pk.id] = tv; else delete tint[id][pk.id]; save(); syncUrl(); build(); panel(); drawPicker(); return; }
+    if (ia === "move" || ia === "unmove") { effective(ir).forEach(function (q) { if (q._id === pk.id) mit = q; }); built.forEach(function (bb) { if (bb.room === ir) bb.group.children.forEach(function (gg) { if (gg.userData.piece && gg.userData.piece._id === pk.id) mg = gg; }); }); if (ia === "unmove") { if (mit) moveReset(id, mit); drawPicker(); } else { closePicker(); if (mg) moveStart({ obj: mg, room: ir }); } return; }
+    if (ia === "remove") { if (hidden[id].indexOf(pk.id) < 0) hidden[id].push(pk.id); save(); syncUrl(); build(); panel(); closePicker(); return; } }
+  if ((v = g("data-pkdc")) != null) { setDoor(id, v, null); drawPicker(); return; } if ((v = g("data-pkdh")) != null) { setDoor(id, null, v); drawPicker(); return; }
+  if (b.getAttribute("data-pk") === "cmore") { pk.climit += 180; drawPicker(); return; } if (b.hasAttribute("data-pkfam")) { pk.cf.fam = b.getAttribute("data-pkfam"); pk.climit = 90; drawPicker(); return; }
+  if ((v = g("data-pkcol")) != null) { if (pk.kind === "ceil") setCeil(id, { c: v }); else { delete cerW[id]; applyCer(); wallc[id] = v; applyWallColors(); save(); syncUrl(); build(); panel(); } drawPicker(); return; }
+  if (b.hasAttribute("data-pktab")) pk.tab = b.getAttribute("data-pktab");
+  else if (b.getAttribute("data-pk") === "nocer") setCer(pk.kind, id, null);
+  else if ((v = g("data-pkid")) != null) setCer(pk.kind, id, v);
+  else if ((v = g("data-pkwc")) != null) { delete cerW[id]; applyCer(); wallc[id] = v; applyWallColors(); save(); syncUrl(); build(); panel(); }
+  else if ((v = g("data-pktile")) != null) { delete cerW[id]; applyCer(); setTile(id, v); }
+  else if ((v = g("data-pkfp")) != null) { delete cerF[id]; applyCer(); setFloor(id, v, null); }
+  else if ((v = g("data-pkfc")) != null) { delete cerF[id]; applyCer(); setFloor(id, null, v); }
+  else if ((v = g("data-pkcc")) != null) setCeil(id, { c: v }); else if ((v = g("data-pkcs")) != null) setCeil(id, { s: v }); else if ((v = g("data-pkcl")) != null) setCeil(id, { led: v }); else if ((v = g("data-pkcp")) != null) setCeil(id, { sp: v }); else if ((v = g("data-pkcm")) != null) setCeil(id, { m: v });
+  drawPicker(); });
+var openSec = { pal: true };   // which fold-out sections the visitor has opened, kept across redraws
 function fold(id, title, body) { return '<details data-sec="' + id + '"' + (openSec[id] ? " open" : "") + "><summary>" + title + "</summary>" + body + "</details>"; }
 function panel() {
   var h = "", copy = '<button type="button" class="copy" id="copy-link">Copy link to this design</button>';
   if (ALL) {
-    h += '<h1>Whole apartment</h1><p class="muted">Tap the arrows to change a room.</p>';
+    h += '<h1>Whole apartment</h1><p class="muted">Tap the arrows to change a room.</p>' + palSection();
     ROOMS.forEach(function (r) {
       var n = r.options.length;
       h += '<div class="card"><div class="cardhead"><b>' + esc(r.short || r.name) + '</b><a href="' + r.id + '.html?layout=' + (sel[r.id] + 1) + altsOf(r).map(function (a) { return "&" + a.key + "=" + (sub[a.key] + 1); }).join("") + '">Open room</a></div>' +
@@ -663,12 +834,12 @@ function panel() {
     h += '<h2>Layout</h2><div class="chips one" role="group" aria-label="Layout">' + r.options.map(function (q, i) { return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + (i === sel[r.id]) + '">' + esc(q.name) + "</button>"; }).join("") + "</div>";
     o = Object.assign({}, o, { items: effective(r) });
     clashes(r).forEach(function (t) { h += '<p class="tapnote warnnote">' + esc(t) + "</p>"; });
-    h += '<h2>Wall colour</h2><div class="swrow" role="group" aria-label="Wall colour">' + swatches(r.id).join("") + '</div><p class="muted swname">' + WALLS[wallc[r.id]][0] + "</p>";
+    h += palSection() + '<h2>Walls and floor</h2>' + surfCard("wall", r.id) + surfCard("floor", r.id);
     if (hasDoor(r)) { var dn = doorDef(r) === 8 ? "Entrance door" : "Door";
       h += "<h2>" + dn + ' colour</h2><div class="swrow" role="group" aria-label="' + dn + ' colour">' + DOORC.map(function (c, i) { return '<button type="button" class="sw" data-dc="' + i + '" data-room="' + r.id + '" aria-label="' + c[0] + '" title="' + c[0] + '" aria-pressed="' + (i === doorc[r.id]) + '"><i style="background:' + c[1] + '"></i></button>'; }).join("") + '</div><p class="muted swname">' + DOORC[doorc[r.id]][0] + "</p>";
       h += "<h2>" + dn + ' handle</h2><div class="chips" role="group" aria-label="' + dn + ' handle">' + DOORH.map(function (n, i) { return '<button type="button" class="chip" data-dh="' + i + '" data-room="' + r.id + '" aria-pressed="' + (i === doorh[r.id]) + '">' + n + "</button>"; }).join("") + "</div>"; }
     var chipRow = function (lab, attr, arr, cur) { return '<div class="chips one" role="group" aria-label="' + lab + '">' + arr.map(function (n, i) { return '<button type="button" class="chip" ' + attr + '="' + i + '" data-room="' + r.id + '" aria-pressed="' + (i === cur) + '">' + (n.join ? n[0] : n) + "</button>"; }).join("") + "</div>"; };
-    h += "<h2>Ceiling</h2>" + chipRow("Ceiling type", "data-pcs", CEILS, ceils[r.id]) + chipRow("LED line", "data-pcl", CLED, ceill[r.id]) + chipRow("Spotlights", "data-pcp", CSPOT, ceilp[r.id]) + chipRow("Main light", "data-pcm", MAINL, ceilm[r.id]) + '<div class="swrow" role="group" aria-label="Ceiling colour">' + WALLS.map(function (w, i) { return '<button type="button" class="sw" data-pcc="' + i + '" data-room="' + r.id + '" aria-label="' + w[0] + '" title="' + w[0] + '" aria-pressed="' + (i === ceilc[r.id]) + '"><i style="background:' + w[1] + '"></i></button>'; }).join("") + '</div><p class="muted swname">' + WALLS[ceilc[r.id]][0] + " · " + CEILS[ceils[r.id]][1].toLowerCase() + " · seen in walk mode</p>";
+    h += "<h2>Ceiling and lights</h2>" + surfCard("ceil", r.id);
     if (r.id in TILEROOMS) h += '<h2>Wall tiles</h2><div class="chips one" role="group" aria-label="Wall tiles">' + TILES.map(function (t, i) { return '<button type="button" class="chip" data-tile="' + i + '" data-room="' + r.id + '" aria-pressed="' + (i === tilec[r.id]) + '">' + esc(t[0]) + "</button>"; }).join("") + "</div>";
     h += '<p class="tapnote">' + (TOUCHY ? "Tap" : "Click") + " any piece in the 3D view to change or remove it, or a wall or the floor to change its colour and pattern. " + (TOUCHY ? "Tap a door, the bathroom window or the curtain to open it; press and hold the curtain" : "Click a door, the bathroom window or the curtain to open it; right-click or hold the curtain") + " to change how it opens.</p>";
     if (hidden[r.id].length) h += '<button type="button" class="copy" id="restore">Put back ' + hidden[r.id].length + " removed piece" + (hidden[r.id].length > 1 ? "s" : "") + "</button>";
@@ -687,6 +858,8 @@ $("panel").addEventListener("click", function (e) {
     return; }
   if (e.target.closest("#restore")) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); save(); syncUrl(); build(); panel(); closeMenu(); return; }
   var tb = e.target.closest("[data-tile]"); if (tb) { closeMenu(); setTile(tb.getAttribute("data-room"), +tb.getAttribute("data-tile")); var tf = $("panel").querySelector('[data-tile="' + tb.getAttribute("data-tile") + '"]'); if (tf) tf.focus({ preventScroll: true }); return; }
+  var pb = e.target.closest("[data-pal],[data-pal-reset]"); if (pb) { openSec.pal = true; if (pb.hasAttribute("data-pal")) applyPalette(+pb.getAttribute("data-pal")); else resetPalette(); return; }
+  var opk = e.target.closest("[data-openpk]"); if (opk) { openPicker(opk.getAttribute("data-openpk"), opk.getAttribute("data-room")); return; }
   var pc = e.target.closest("[data-pcs],[data-pcc],[data-pcl],[data-pcp],[data-pcm]"); if (pc) { var po = {}; [["data-pcs", "s"], ["data-pcc", "c"], ["data-pcl", "led"], ["data-pcp", "sp"], ["data-pcm", "m"]].forEach(function (f) { if (pc.hasAttribute(f[0])) po[f[1]] = +pc.getAttribute(f[0]); }); setCeil(pc.getAttribute("data-room"), po); return; }
   var db = e.target.closest("[data-dc],[data-dh]"); if (db) { var da = db.hasAttribute("data-dc") ? "data-dc" : "data-dh", dv = +db.getAttribute(da); setDoor(db.getAttribute("data-room"), da === "data-dc" ? dv : null, da === "data-dh" ? dv : null); var df = $("panel").querySelector("[" + da + '="' + dv + '"]'); if (df) df.focus({ preventScroll: true }); return; }
   var w = e.target.closest(".sw"); if (w) { closeMenu(); setWall(w.getAttribute("data-room"), +w.getAttribute("data-wc")); var wf = $("panel").querySelector('.sw[data-wc="' + w.getAttribute("data-wc") + '"]'); if (wf) wf.focus({ preventScroll: true }); return; }
@@ -705,7 +878,7 @@ function pickAt(x, y) {
   var hits = ray.intersectObjects(world.children, true), first = null;
   for (var i = 0; i < hits.length; i++) { var o = hits[i].object, vis = true, p, res = { item: null, door: null, room: null, dist: hits[i].distance, prop: hits[i].object.userData.prop ? hits[i].object : null, point: hits[i].point.clone(), obj: null };
     for (p = o; p; p = p.parent) if (!p.visible) vis = false; if (!vis) continue;
-    for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; else if (p.userData.ceiling) res.ceil = true; else if (p.userData.wall) { res.wall = true; res.wallSide = p.userData.wall; res.wallLen = p.userData.wallLen; } else if (p.userData.floor) res.floor = true; }
+    for (p = o; p; p = p.parent) { if (!res.item && !res.door && p.userData) { if (p.userData.door) res.door = p.userData.door; else if (p.userData.item) res.item = p.userData.item; else if (p.userData.ceiling === true && !res.wall && !res.floor) res.ceil = true; else if (p.userData.wall) { res.wall = true; res.wallSide = p.userData.wall; res.wallLen = p.userData.wallLen; } else if (p.userData.floor) res.floor = true; }
       if (!res.owner && p.userData && p.userData.item) { res.owner = p.userData.item; res.obj = p; }   // the piece a door or drawer belongs to
       built.forEach(function (q) { if (q.group === p) res.room = q.room; }); }
     if (res.door && first) return res;   // a window or door seen through clear glass (the shower screen) wins over the glass
@@ -732,6 +905,9 @@ function drawCurtainMenu() {
   ring("Curtain opens", "", btn, false);
 }
 function drawMenu() {
+  if (menuCtx && (menuCtx.floor || menuCtx.wall || menuCtx.ceil)) { var mk = menuCtx.floor ? "floor" : menuCtx.wall ? "wall" : "ceil", mr = menuCtx.floor || menuCtx.wall || menuCtx.ceil; closeMenu(); openPicker(mk, mr); return; }
+  if (menuCtx && menuCtx.doorOf) { var dk = menuCtx; closeMenu(); openPicker("door", dk.doorOf, { title: dk.title }); return; }
+  if (menuCtx && menuCtx.room && menuCtx.id && !menuCtx.curtain && !menuCtx.tvPick) { var ik = menuCtx; closeMenu(); openPicker("item", ik.room.id, { id: ik.id, zone: ik.zone, title: ik.title }); return; }   // walls, floors and ceilings have too many choices for a ring: they open the side sheet
   if (menuCtx && menuCtx.curtain) { drawCurtainMenu(); return; }
   if (menuCtx && menuCtx.tvPick) { var tb2 = TVCH.map(function (c, i) { return '<button type="button" class="rb" data-tvc="' + i + '" aria-pressed="' + (i === tvCh) + '">' + c[0] + "</button>"; });
     tb2.push('<button type="button" class="rb" data-tvc="5"' + (tvCh === 5 ? ' aria-pressed="true"' : "") + "><b>Your file</b><small>choose\u2026</small></button>"); ring("TV: what to play", "", tb2, false); return; }
@@ -849,29 +1025,32 @@ function toolbarState() {
   bDoor.textContent = doorsOpen ? "Doors: open" : "Doors: closed"; bDoor.hidden = walking; $("btn-walls").hidden = walking;
   if (typeof bBack !== "undefined") bBack.hidden = !anyMoved();
   if (typeof bFull !== "undefined") { bFull.hidden = bTime.hidden = !walking; if (!walking && document.body.classList.contains("immerse")) setFull(false); bFull.textContent = document.body.classList.contains("immerse") ? "Exit full screen" : "Full screen"; bTime.textContent = "Time +1h" + (realLight ? "" : " (" + hourText() + ")"); }
-  if (typeof bLit !== "undefined") { bLit.hidden = !walking; bLit.textContent = realLight ? "Lighting: realistic" : "Lighting: simple"; bLit.setAttribute("aria-pressed", String(realLight)); timeBox.hidden = !(walking && realLight); timeBox.firstChild.textContent = "Time " + hourText(); }
-  pad.hidden = !walking; if (typeof bSnd !== "undefined") { bSnd.hidden = !walking; bSnd.textContent = soundOn ? "Steps sound: on" : "Steps sound: off"; bSnd.setAttribute("aria-pressed", String(soundOn)); }
-  hint.textContent = walking && TOUCH ? "Drag to look \u00B7 buttons to walk \u00B7 aim the dot: \u25CF opens, \u270E changes the piece" : walking ? "Click the view to look with the mouse · W A S D to walk · Space jumps · C crouches · X sits · G moves a piece · T time · V full screen · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
+  if (typeof bLit !== "undefined") { bLit.hidden = true; bLit.textContent = realLight ? "Lighting: realistic" : "Lighting: simple"; bLit.setAttribute("aria-pressed", String(realLight)); timeBox.hidden = true; timeBox.firstChild.textContent = "Time " + hourText(); }
+  hint.hidden = walking && (TOUCHY || navigator.maxTouchPoints > 0);   // the labelled thumb controls say it all, and need the room
+  pad.hidden = !walking || !(TOUCHY || navigator.maxTouchPoints > 0 || /showpad/.test(location.hash)); if (typeof bSnd !== "undefined") { bSnd.hidden = true; bSnd.textContent = soundOn ? "Steps sound: on" : "Steps sound: off"; bSnd.setAttribute("aria-pressed", String(soundOn)); }
+  hint.textContent = walking && TOUCH ? "Left thumb: push the stick to walk \u00B7 drag the view to look \u00B7 aim the dot, then Use or Change" : walking ? "Click the view to look with the mouse · W A S D to walk · Space jumps · C crouches · X sits · G moves a piece · T time · V full screen · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
 }
 bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
 // on-screen walk buttons and finger look, for phones and tablets
+var joy = { f: 0, s: 0 };
 var pad = document.createElement("div"); pad.className = "dpad"; pad.hidden = true; pad.setAttribute("aria-label", "Walk controls");
-[["ArrowLeft", "Turn left", "\u27F2"], ["KeyW", "Walk forward", "\u25B2"], ["ArrowRight", "Turn right", "\u27F3"], ["KeyA", "Step left", "\u25C0"], ["KeyS", "Walk back", "\u25BC"], ["KeyD", "Step right", "\u25B6"]].forEach(function (d) {
-  var b = document.createElement("button"); b.type = "button"; b.textContent = d[2]; b.setAttribute("aria-label", d[1]);
-  function on(e) { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (x) {} keys[d[0]] = true; b.classList.add("on"); }
-  function off() { keys[d[0]] = false; b.classList.remove("on"); }
-  b.addEventListener("pointerdown", on); b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("lostpointercapture", off);
-  b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
-  pad.appendChild(b);
-});
+// a thumb stick: push it any way to walk that way, harder to go faster; looking is done by dragging the view
+var stick = document.createElement("div"); stick.className = "joy"; stick.setAttribute("aria-label", "Walk: push the stick the way you want to go"); stick.innerHTML = "<i></i>"; pad.appendChild(stick);
+(function () { var knob = stick.firstChild, pid = null, R = 46;
+  function mv(e) { var bx = stick.getBoundingClientRect(), dx = e.clientX - (bx.left + bx.width / 2), dy = e.clientY - (bx.top + bx.height / 2), d = Math.hypot(dx, dy) || 1, k = Math.min(1, R / d); dx *= k; dy *= k; knob.style.transform = "translate(" + dx + "px," + dy + "px)"; var fx = dx / R, fy = -dy / R; joy.s = Math.abs(fx) < 0.18 ? 0 : fx; joy.f = Math.abs(fy) < 0.18 ? 0 : fy; }
+  function end() { pid = null; joy.f = joy.s = 0; knob.style.transform = ""; stick.classList.remove("on"); }
+  stick.addEventListener("pointerdown", function (e) { e.preventDefault(); pid = e.pointerId; try { stick.setPointerCapture(pid); } catch (x) {} stick.classList.add("on"); mv(e); });
+  stick.addEventListener("pointermove", function (e) { if (e.pointerId === pid) mv(e); }); stick.addEventListener("pointerup", end); stick.addEventListener("pointercancel", end); stick.addEventListener("lostpointercapture", end); stick.addEventListener("contextmenu", function (e) { e.preventDefault(); }); })();
+var acts = document.createElement("div"); acts.className = "acts"; pad.appendChild(acts);
 var bUse = document.createElement("button"); bUse.type = "button"; bUse.className = "use"; bUse.textContent = "\u25CF"; bUse.setAttribute("aria-label", "Use what the crosshair points at");
-bUse.addEventListener("click", function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }); pad.appendChild(bUse);
+bUse.addEventListener("click", function () { var ap = aimPoint(); useAt(ap[0], ap[1]); }); bUse.innerHTML = "<b>" + bUse.textContent + "</b><small>Use</small>"; acts.appendChild(bUse);
 var bChg = document.createElement("button"); bChg.type = "button"; bChg.className = "chg"; bChg.textContent = "\u270E"; bChg.setAttribute("aria-label", "Change the piece the crosshair points at");
-bChg.addEventListener("click", function () { if (held) { putDown(); return; } if (!menu.hidden) closeMenu(); else { var ap = aimPoint(); changeAt(ap[0], ap[1]); } }); pad.appendChild(bChg);
+bChg.addEventListener("click", function () { if (held) { putDown(); return; } if (!menu.hidden) closeMenu(); else { var ap = aimPoint(); changeAt(ap[0], ap[1]); } }); bChg.innerHTML = "<b>" + bChg.textContent + "</b><small>Change</small>"; acts.appendChild(bChg);
 var bJump = document.createElement("button"); bJump.type = "button"; bJump.className = "jmp"; bJump.textContent = "\u2912"; bJump.setAttribute("aria-label", "Jump");
-bJump.addEventListener("pointerdown", function (e) { e.preventDefault(); keys.Space = true; setTimeout(function () { keys.Space = false; }, 120); }); pad.appendChild(bJump);
+bJump.addEventListener("pointerdown", function (e) { e.preventDefault(); keys.Space = true; setTimeout(function () { keys.Space = false; }, 120); }); bJump.innerHTML = "<b>" + bJump.textContent + "</b><small>Jump</small>"; acts.appendChild(bJump);
 var bCr = document.createElement("button"); bCr.type = "button"; bCr.className = "crh"; bCr.textContent = "\u2913"; bCr.setAttribute("aria-label", "Crouch or stand"); bCr.setAttribute("aria-pressed", "false");
-bCr.addEventListener("click", function () { crouchHold = !crouchHold; bCr.classList.toggle("on", crouchHold); bCr.setAttribute("aria-pressed", crouchHold); }); pad.appendChild(bCr);
+bCr.addEventListener("click", function () { crouchHold = !crouchHold; bCr.classList.toggle("on", crouchHold); bCr.setAttribute("aria-pressed", crouchHold); }); bCr.innerHTML = "<b>" + bCr.textContent + "</b><small>Crouch</small>"; acts.appendChild(bCr);
+var bSit = document.createElement("button"); bSit.type = "button"; bSit.className = "sit"; bSit.innerHTML = "<b>\u2305</b><small>Sit</small>"; bSit.setAttribute("aria-label", "Sit on the seat the dot points at, or stand up"); bSit.addEventListener("click", function () { sitAt(); }); acts.appendChild(bSit);
 document.querySelector(".stage").appendChild(pad);
 var bSnd = document.createElement("button"); bSnd.type = "button"; bSnd.className = bWalk.className; bSnd.hidden = true; bWalk.parentNode.insertBefore(bSnd, bWalk.nextSibling);
 bSnd.addEventListener("click", function () { soundOn = !soundOn; try { localStorage.setItem("walkSound", soundOn ? "1" : "0"); } catch (e) {} if (soundOn) { audio(); footstep(); } toolbarState(); bSnd.blur(); });
@@ -888,6 +1067,8 @@ var bFull = document.createElement("button"); bFull.type = "button"; bFull.class
 function setFull(on) { document.body.classList.toggle("immerse", on); try { if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) { var pr = document.documentElement.requestFullscreen(); if (pr && pr.catch) pr.catch(function () {}); } else if (!on && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} resize(); toolbarState(); setTimeout(resize, 150); }
 bFull.addEventListener("click", function () { setFull(!document.body.classList.contains("immerse")); bFull.blur(); });
 document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && document.body.classList.contains("immerse")) setFull(false); else setTimeout(resize, 60); });
+var bSet = document.createElement("button"); bSet.type = "button"; bSet.className = bWalk.className; bSet.textContent = "\u2699 Settings"; bSet.title = "Lighting, time of day, sound and graphics"; tb.appendChild(bSet);
+bSet.addEventListener("click", function () { if (pk && pk.kind === "settings") closePicker(); else openPicker("settings", ROOMS[0].id); bSet.blur(); });
 var bBack = document.createElement("button"); bBack.type = "button"; bBack.className = bWalk.className; bBack.hidden = true; bBack.textContent = "Reset positions"; bBack.title = "Put every moved piece back where the layout has it"; bFull.parentNode.insertBefore(bBack, bFull.nextSibling);
 function anyMoved() { return built.some(function (b) { var mm = moved[b.room.id]; return mm && Object.keys(mm).length > 0; }); }
 bBack.addEventListener("click", function () { moveEnd(); built.forEach(function (b) { delete moved[b.room.id]; }); try { localStorage.setItem(KEY + "-moved", JSON.stringify(moved)); } catch (e) {} build(); toolbarState(); bBack.blur(); });
@@ -924,6 +1105,7 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
   });
 });
 if (location.hash === "#walk") startWalk();
+if (/opensettings/.test(location.hash)) setTimeout(function () { openPicker("settings", ROOMS[0].id); }, 2600);   // test hook
 try { var qw = (walk0 || "").split(",").map(Number); if (qw.length === 4 && qw.every(isFinite)) { startWalk(); var fw = freeSpot(qw[0], qw[1]); camera.position.x = fw[0]; camera.position.z = fw[1]; yaw = qw[2]; pitch = Math.max(-1.3, Math.min(1.3, qw[3])); syncUrl(); } } catch (e) {}
 var wm = /walkat([-\d.,]+)/.exec(location.hash); if (wm) { var w4 = wm[1].split(",").map(Number); startWalk(); camera.position.x = w4[0]; camera.position.z = w4[1]; yaw = w4[2] || 0; pitch = w4[3] || 0;   // for testing: #walkatX,Z,yaw,pitch and ;use to press the crosshair
   if (/use/.test(location.hash)) setTimeout(function () { stepWalk(0); camera.updateMatrixWorld(true); var ap = aimPoint(); useAt(ap[0], ap[1]); }, 400);

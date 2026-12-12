@@ -36,6 +36,12 @@ function retile(me, ns) {   // give a wall box texture coordinates in metres: al
 }
 var WALL = function (c, tile) { c = c || "#f1ede4"; if (tile && TILEDEF[tile]) return special("wall" + c + "|" + tile, function () { return new THREE.MeshStandardMaterial({ color: col(c), map: tileTex(tile), roughness: 0.3, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); });
   return special("wall" + c, function () { return new THREE.MeshStandardMaterial({ color: col(c), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+// Real ceramic tiles from the catalogue (tiles.js): the tile's own photo repeated at its true size. id: index in window.CERAMICS
+function cerTex(id) { return special("certex" + id, function () { var d = (window.CERAMICS || [])[id] || { w: 60, h: 60 }, t = new THREE.TextureLoader().load("tiles/t/" + id + ".jpg", function () { if (SK.onTex) SK.onTex(); });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(100 / d.w, 100 / d.h); t.encoding = THREE.sRGBEncoding; t.anisotropy = 8; return t; }); }
+function cerGloss(id) { return /gloss/i.test(((window.CERAMICS || [])[id] || {}).fin || "") ? 0.16 : 0.55; }
+var CERWALL = function (id) { return special("cerwall" + id, function () { return new THREE.MeshStandardMaterial({ map: cerTex(id), roughness: cerGloss(id), clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
+var CERFLOOR = function (id) { return special("cerfloor" + id, function () { return new THREE.MeshStandardMaterial({ map: cerTex(id), roughness: cerGloss(id) }); }); };
 var COLM = function () { return special("colm", function () { return new THREE.MeshStandardMaterial({ color: col("#d9d3c6"), roughness: 0.9, clippingPlanes: [SK.clip], side: THREE.DoubleSide }); }); };
 var WGLASS = function () { return special("wglass", function () { return new THREE.MeshStandardMaterial({ color: col("#bfe3f2"), roughness: 0.05, transparent: true, opacity: 0.35, clippingPlanes: [SK.clip] }); }); };
 var GLASS = function () { return special("glass", function () { return new THREE.MeshStandardMaterial({ color: col("#dff1f7"), roughness: 0.05, transparent: true, opacity: 0.3 }); }); };
@@ -403,7 +409,9 @@ function tintGroup(g, hex) {   // recolour a piece: its largest plain surface (b
     bb.setFromObject(o); bb.getSize(sz); area[m.uuid] = (area[m.uuid] || 0) + 2 * (sz.x * sz.y + sz.y * sz.z + sz.x * sz.z); mats[m.uuid] = m; });
   var best = null; Object.keys(area).forEach(function (k) { if (!best || area[k] > area[best]) best = k; }); if (!best) return;
   var src = mats[best], nm = special("tint" + best + hex, function () { var c = src.clone(); c.color = col(hex); return c; });
-  g.traverse(function (o) { if (o.isMesh && o.material === src) o.material = nm; });
+  var h0 = {}, h1 = {}, hn = {}; src.color.getHSL(h0); col(hex).getHSL(hn); var sib = {};   // cushions and other parts in a shade of the same colour follow it, keeping their lighter or darker step
+  Object.keys(mats).forEach(function (k) { var m = mats[k]; if (k === best || m.map) return; m.color.getHSL(h1); var dh = Math.abs(h1.h - h0.h); dh = Math.min(dh, 1 - dh); if (h0.s > 0.06 && h1.s > 0.06 && dh < 0.07 && Math.abs(h1.l - h0.l) < 0.22) { var dl = h1.l - h0.l; sib[k] = special("tint" + k + hex, function () { var c = m.clone(); c.color = new THREE.Color().setHSL(hn.h, hn.s, Math.max(0.04, Math.min(0.96, hn.l + dl))); return c; }); } });
+  g.traverse(function (o) { if (!o.isMesh) return; if (o.material === src) o.material = nm; else if (o.material && sib[o.material.uuid]) o.material = sib[o.material.uuid]; });
 }
 var LOC = { hw: 0, pos: false, neg: false };
 function swing(left, xh, full) { return (left ? LOC.neg && xh < -LOC.hw + 0.06 : LOC.pos && xh > LOC.hw - 0.06) ? Math.min(full, 1.45) : full; }
@@ -791,7 +799,8 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
   if (bow) { for (var i = 0; i <= 12; i++) { var t = i / 12; bowpts.push([bow.to * (1 - t), D + 4 * bow.rise * t * (1 - t)]); }
     pts.push([bow.to, D + T]); bowpts.slice(1, -1).forEach(function (p) { pts.push([p[0], p[1] + T]); }); }
   pts.push([-T, D + T]);
-  var fsel = (SK.floors || {})[r.id], fmesh = SK.floorMesh(pts, fsel && FLOORDEF[fsel.pat] ? SK.floorMaterial2(fsel.pat, fsel.col) : SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")); fmesh.userData.floor = true; root.add(fmesh);
+  var CER = (SK.cer || {})[r.id] || {}, WCER = CER.wall != null ? CER.wall : null;
+  var fsel = (SK.floors || {})[r.id], fmesh = SK.floorMesh(pts, CER.floor != null ? CERFLOOR(CER.floor) : fsel && FLOORDEF[fsel.pat] ? SK.floorMaterial2(fsel.pat, fsel.col) : SK.floorMaterial(r.id === "kitchen" || r.id === "bath" ? "tile" : "wood")); fmesh.userData.floor = true; root.add(fmesh);
   // ceiling: only shown in walk mode (from outside it would hide the room); it casts no shadow so the sun still lights the room
   var CS = (SK.ceil || {})[r.id] || {}, cst = CS.s || 0, cled = CS.led || 0, csp = CS.sp || 0, cmat = SK.ceilMat(CS.c), cmatF = SK.ceilMat(CS.c, true);
   var cmesh = SK.floorMesh(pts, cmat); cmesh.position.y = H - 0.006; cmesh.receiveShadow = false; cmesh.visible = false; cmesh.userData.ceiling = true; root.add(cmesh); root.userData.ceiling = cmesh;
@@ -991,17 +1000,17 @@ SK.buildRoom = function (r, optIndex, extra, flags) {
     return [z0, zs + rise];
   }
   "NSEW".split("").forEach(function (sd) {
-    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; G.userData.wallLen = (sd === "N" || sd === "S") ? W : D; root.add(G); var wm = WALL(WCOL, WTILE), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0;
+    G = walls[sd] = new THREE.Group(); G.userData.wall = sd; G.userData.wallLen = (sd === "N" || sd === "S") ? W : D; root.add(G); var wm = WCER != null ? CERWALL(WCER) : WALL(WCOL, WTILE), ns = (sd === "N" || sd === "S"), L = ns ? W : D, ext = ns ? T : 0, TS = ((SK.wallThin || {})[r.id] || {})[sd] || T;   // TS: this wall's own thickness. Where another room sits closer than a full wall away, it is built thinner so it cannot poke through into that room
     function seg(a, b, z0, z1, m, t0, t1) {
-      if (b - a < 1e-4 || z1 - z0 < 1e-4) return; m = m || wm; t0 = t0 || 0; t1 = t1 === undefined ? T : t1; var o;
+      if (b - a < 1e-4 || z1 - z0 < 1e-4) return; m = m || wm; t0 = t0 || 0; t1 = t1 === undefined ? TS : Math.min(t1, TS); var o;
       if (sd === "N") o = box(a, -t1, b, -t0, z0, z1, m); else if (sd === "S") o = box(a, D + t0, b, D + t1, z0, z1, m); else if (sd === "W") o = box(-t1, a, -t0, b, z0, z1, m); else o = box(W + t0, a, W + t1, b, z0, z1, m);
-      if (m !== wm) o.castShadow = false; else if (WTILE) retile(o, ns);
+      if (m !== wm) o.castShadow = false; else if (WTILE || WCER != null) retile(o, ns);
     }
     var seg0 = seg, nc = niches.filter(function (q) { return q.wall === sd; })[0];
     if (nc) seg = function (a, b, z0, z1, m, t0, t1) {   // a recess in this wall: the band between its heights is built thinner over its length
       if (m || z0 >= nc.z1 || z1 <= nc.z0 || b <= nc.a || a >= nc.b) return seg0(a, b, z0, z1, m, t0, t1);
       var xa = Math.max(a, nc.a), xb = Math.min(b, nc.b), za = Math.max(z0, nc.z0), zb = Math.min(z1, nc.z1);
-      seg0(a, xa, z0, z1); seg0(xb, b, z0, z1); seg0(xa, xb, z0, za); seg0(xa, xb, zb, z1); seg0(xa, xb, za, zb, undefined, nc.depth, T);
+      seg0(a, xa, z0, z1); seg0(xb, b, z0, z1); seg0(xa, xb, z0, za); seg0(xa, xb, zb, z1); seg0(xa, xb, za, zb, undefined, Math.min(nc.depth, TS - 0.02), TS);
     };
     var cur = (bow && sd === "S") ? bow.to : -ext;
     r.ops.filter(function (o) { return o.wall === sd; }).sort(function (a, b) { return a.a - b.a; }).forEach(function (o) {
