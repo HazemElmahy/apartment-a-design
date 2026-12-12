@@ -252,3 +252,18 @@ body.immerse.picking aside{display:flex;position:fixed;top:0;right:0;bottom:0;wi
 .pkticks{display:flex;justify-content:space-between;font-size:.72rem;opacity:.7;font-variant-numeric:tabular-nums;padding:0 4px}
 .pkquick{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .pkquick .chip{padding:6px 10px;font-size:.82rem;min-height:0}
+
+.sharebox{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:12px}
+.sharebox h2{margin:0}
+.shhere{display:flex;align-items:center;gap:8px;font-size:.9rem}
+.shsave{display:flex;gap:6px}
+.shsave input{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+.designs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.designs li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+.designs b{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.designs span{display:flex;gap:4px;flex:none}
+.designs .chip{padding:6px 10px;min-height:0;font-size:.84rem}
+
+.turntip{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:6;padding:10px 16px;border-radius:999px;background:rgba(20,28,30,.85);color:#fff;font-size:.92rem;white-space:nowrap;pointer-events:none}
+.turntip[hidden]{display:none}
+@media (orientation:landscape) and (max-height:520px){.joy{width:112px;height:112px;bottom:14px}.acts{bottom:14px}.toolbar button{padding:6px 10px;font-size:.82rem}}

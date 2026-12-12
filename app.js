@@ -3,6 +3,25 @@
 "use strict";
 var ROOMS = window.ROOMS, page = document.body.getAttribute("data-room"), ALL = page === "all";
 var KEY = "apartment-b-choices", sel = {};
+// ---- a whole design as one short code. It is the same list of choices the address used to carry (?reception=4&sofa=2...), with each name cut to two letters and each room to one.
+// PKEYS is append-only: a shared link stores positions in this list, so never reorder or remove, only add at the end. A name missing from it still works, written out in full.
+var PKEYS = ["master", "bed2", "reception", "kitchen", "bath", "layout", "hide", "curtain", "wallj", "wall", "tile", "floor", "floorc", "door", "doorh", "cerf", "cerw", "pal", "ceilj", "ceilc", "ceil", "ceilled", "ceilsp", "ceilm", "tint", "walk",
+  "sofa", "style", "legs", "entry", "bench", "display", "tvmirror", "dining", "colfin", "collight", "colshelf", "colshelflt", "colshelfn", "entrymirror", "entryhooks", "tvsize", "tubshower", "niche", "wc", "basin", "basinstyle", "tubcurtain", "towel", "paper", "wctype", "tools", "bucket", "bin"];
+var PROOM = { master: "M", bed2: "B", reception: "R", kitchen: "K", bath: "T" }, PROOMR = { M: "master", B: "bed2", R: "reception", K: "kitchen", T: "bath" }, PAB = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+function packQS(qs) { var out = []; new URLSearchParams(qs).forEach(function (v, k) { var i = PKEYS.indexOf(k), val = encodeURIComponent(v.replace(/(^|,)(master|bed2|reception|kitchen|bath)\./g, function (m, s, r) { return s + PROOM[r]; })).replace(/%2C/g, ",");
+  out.push((i >= 0 ? PAB[Math.floor(i / 52)] + PAB[i % 52] : "_" + encodeURIComponent(k) + "=") + val); }); return "1" + out.join("~"); }
+function unpackQS(code) { var q = new URLSearchParams(); if (code.charAt(0) !== "1") return ""; code.slice(1).split("~").forEach(function (p) { if (!p) return; var k, v;
+  if (p.charAt(0) === "_") { var e = p.indexOf("="); if (e < 0) return; k = decodeURIComponent(p.slice(1, e)); v = p.slice(e + 1); } else { k = PKEYS[PAB.indexOf(p.charAt(0)) * 52 + PAB.indexOf(p.charAt(1))]; v = p.slice(2); } if (!k) return;
+  try { v = decodeURIComponent(v); } catch (x) {} q.set(k, v.replace(/(^|,)([MBRKT])/g, function (m, s, r) { return s + PROOMR[r] + "."; })); }); return q.toString(); }
+var STKEYS = ["", "-sub", "-hide", "-tint", "-wallj", "-wall", "-tile", "-floor", "-door", "-ceil2", "-cer", "-pal", "-moved"];   // everything that makes up one design in this browser
+function stashState() { var o = {}, any = false; STKEYS.forEach(function (k) { var v = localStorage.getItem(KEY + k); if (v != null) { o[k] = v; any = true; } }); return any ? o : null; }
+function designsGet() { try { var d = JSON.parse(localStorage.getItem(KEY + "-designs") || "[]"); return Array.isArray(d) ? d : []; } catch (e) { return []; } }
+function designsSet(d) { try { localStorage.setItem(KEY + "-designs", JSON.stringify(d)); } catch (e) {} }
+var SHARED = false;
+try { var hd = /(?:^#|[&;])d=([^&;]+)/.exec(location.hash); if (hd) { var hq = unpackQS(hd[1]), hw = /(?:^#|[&;])w=([-0-9.,]+)/.exec(location.hash), own = /(?:^#|[&;])own=1/.test(location.hash);
+  if (hq) { if (!own) { var before = stashState(); if (before) { var dl = designsGet().filter(function (q) { return !q.auto; }); dl.push({ n: "Mine, before the last shared link", raw: before, auto: 1 }); designsSet(dl); } }   // a link from someone else must not silently wipe what this person had
+    STKEYS.forEach(function (k) { localStorage.removeItem(KEY + k); }); SHARED = true;
+    history.replaceState(null, "", location.pathname + "?" + hq + (hw ? "&walk=" + hw[1] : "") + location.hash.replace(/(^#|[&;])(d|w|own)=[^&;]*/g, "$1").replace(/^#[&;]*$/, "")); } } } catch (e) {}
 ROOMS.forEach(function (r) { sel[r.id] = r.pick; });
 try { var saved = JSON.parse(localStorage.getItem(KEY) || "{}"); ROOMS.forEach(function (r) { if (saved[r.id] >= 0 && saved[r.id] < r.options.length) sel[r.id] = saved[r.id]; }); } catch (e) {}
 // a second, smaller choice some layouts share (r.alts), e.g. the entrance corner of the reception; address parameter is its key, ?entry=2
@@ -137,30 +156,47 @@ function swatches(id) { return WALLS.map(function (w, i) { return '<button type=
 function setWall(id, i) { wallc[id] = i; applyWallColors(); save(); syncUrl(); build(); panel(); }
 function save() { try { localStorage.setItem(KEY + "-cer", JSON.stringify({ f: cerF, w: cerW })); } catch (e) {} try { localStorage.setItem(KEY + "-pal", palN == null ? "" : String(palN)); } catch (e) {} try { localStorage.setItem(KEY + "-ceil2", JSON.stringify({ cj: colCodes(ceilc), s: ceils, l: ceill, p: ceilp, m: ceilm })); } catch (e) {} try { localStorage.setItem(KEY + "-door", JSON.stringify({ c: doorc, h: doorh })); } catch (e) {} try { localStorage.setItem(KEY + "-tint", JSON.stringify(tint)); } catch (e) {} try { localStorage.setItem(KEY + "-wallj", JSON.stringify(colCodes(wallc))); localStorage.setItem(KEY + "-tile", JSON.stringify(tilec)); localStorage.setItem(KEY + "-floor", JSON.stringify({ p: floorp, c: floorc })); } catch (e) {} try { localStorage.setItem(KEY + "-hide", JSON.stringify(hidden)); } catch (e) {} try { localStorage.setItem(KEY + "-sub", JSON.stringify(sub)); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(sel)); } catch (e) {} }
 // the layout is also carried in the address so a link opens the same thing: room pages ?layout=4, apartment page ?master=1&reception=4 (numbers as on the tabs)
-try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(ALL ? r.id : "layout"), 10); if ((ALL || r.id === page) && v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
+try { var qs = new URLSearchParams(location.search); ROOMS.forEach(function (r) { var v = parseInt(qs.get(r.id), 10); if (!(v >= 1) && r.id === page) v = parseInt(qs.get("layout"), 10); if (v >= 1 && v <= r.options.length) sel[r.id] = v - 1; }); } catch (e) {}
 try { var qs2 = new URLSearchParams(location.search); ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { var v = parseInt(qs2.get(k), 10); if (v >= 1 && v <= r.alts[k].list.length) sub[k] = v - 1; }); }); } catch (e) {}
 try { var qh = new URLSearchParams(location.search).get("hide"); if (qh !== null) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); qh.split(",").forEach(function (t) { var d = t.indexOf("."), id = d > 0 ? t.slice(0, d) : page, v = d > 0 ? t.slice(d + 1) : t; if (hidden[id] && /^[a-z]+\d+$/.test(v)) hidden[id].push(v); }); } } catch (e) {}
 try { var qc = parseInt(new URLSearchParams(location.search).get("curtain"), 10); if (qc >= 1 && qc <= 3) sub.curtain = qc - 1; } catch (e) {}
 if (!(sub.curtain >= 0 && sub.curtain <= 2)) sub.curtain = 0; SK.curtainMode = sub.curtain;   // how curtains open: 0 centre, 1 left, 2 right
-var walk0 = null; try { walk0 = new URLSearchParams(location.search).get("walk"); } catch (e) {}   // read before the first syncUrl rewrites the address
-function syncUrl() {
-  try { var q = new URLSearchParams(location.search);
-    var hs = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id].forEach(function (v) { hs.push(ALL ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
-    ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (ALL || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
+var walk0 = null; try { walk0 = new URLSearchParams(location.search).get("walk") || sessionStorage.getItem("walkAt-" + page); } catch (e) {}   // read before the first syncUrl rewrites the address
+function stateQS(A, withWalk) {   // every choice as name=value pairs; A: for the whole apartment, not just this page
+  var q = new URLSearchParams();
+    var hs = []; ROOMS.forEach(function (r) { if (A || r.id === page) hidden[r.id].forEach(function (v) { hs.push(A ? r.id + "." + v : v); }); }); if (hs.length) q.set("hide", hs.join(",")); else q.delete("hide");
+    ROOMS.forEach(function (r) { Object.keys(r.alts || {}).forEach(function (k) { q.delete(k); }); if (A || r.id === page) altsOf(r).forEach(function (a) { q.set(a.key, sub[a.key] + 1); }); });
     if (sub.curtain) q.set("curtain", sub.curtain + 1); else q.delete("curtain");
-    var ws = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && wallc[r.id]) ws.push(ALL ? r.id + "." + WJ[wallc[r.id]].code : WJ[wallc[r.id]].code); }); q.delete("wall"); if (ws.length) q.set("wallj", ws.join(",")); else q.delete("wallj");
-    var ts = []; Object.keys(TILEROOMS).forEach(function (id) { if ((ALL || id === page) && tilec[id] !== TILEROOMS[id]) ts.push(ALL ? id + "." + (tilec[id] + 1) : tilec[id] + 1); }); if (ts.length) q.set("tile", ts.join(",")); else q.delete("tile");
-    [["floor", floorp, 0], ["floorc", floorc, 1]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && f[1][r.id] !== floorDef(r.id)[f[2]]) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
-    if (ALL) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
-    [["door", doorc, doorDef], ["doorh", doorh, function () { return 0; }]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && hasDoor(r) && f[1][r.id] !== f[2](r)) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
-    [["cerf", cerF], ["cerw", cerW]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && f[1][r.id] != null) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    var ws = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && wallc[r.id]) ws.push(A ? r.id + "." + WJ[wallc[r.id]].code : WJ[wallc[r.id]].code); }); q.delete("wall"); if (ws.length) q.set("wallj", ws.join(",")); else q.delete("wallj");
+    var ts = []; Object.keys(TILEROOMS).forEach(function (id) { if ((A || id === page) && tilec[id] !== TILEROOMS[id]) ts.push(A ? id + "." + (tilec[id] + 1) : tilec[id] + 1); }); if (ts.length) q.set("tile", ts.join(",")); else q.delete("tile");
+    [["floor", floorp, 0], ["floorc", floorc, 1]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && f[1][r.id] !== floorDef(r.id)[f[2]]) out.push(A ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    if (A) ROOMS.forEach(function (r) { q.set(r.id, sel[r.id] + 1); }); else q.set("layout", sel[page] + 1);
+    [["door", doorc, doorDef], ["doorh", doorh, function () { return 0; }]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && hasDoor(r) && f[1][r.id] !== f[2](r)) out.push(A ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    [["cerf", cerF], ["cerw", cerW]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && f[1][r.id] != null) out.push(A ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
     if (palN != null) q.set("pal", palN + 1); else q.delete("pal");
-    q.delete("ceilc"); var cjs = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && ceilc[r.id]) cjs.push(ALL ? r.id + "." + WJ[ceilc[r.id]].code : WJ[ceilc[r.id]].code); }); if (cjs.length) q.set("ceilj", cjs.join(",")); else q.delete("ceilj");
-    [["ceil", ceils], ["ceilled", ceill], ["ceilsp", ceilp], ["ceilm", ceilm]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((ALL || r.id === page) && (f[0] === "ceilm" ? f[1][r.id] !== mainDef(r.id) : f[1][r.id])) out.push(ALL ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
-    var tq = []; ROOMS.forEach(function (r) { if (ALL || r.id === page) Object.keys(tint[r.id] || {}).forEach(function (k) { if (tint[r.id][k]) tq.push((ALL ? r.id + "." : "") + k + "-" + tint[r.id][k]); }); }); if (tq.length) q.set("tint", tq.join(",")); else q.delete("tint");
-    if (walking) q.set("walk", [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(",")); else q.delete("walk");   // walk mode and where you stand survive a refresh
-    history.replaceState(null, "", location.pathname + "?" + q.toString() + location.hash); } catch (e) {}
+    q.delete("ceilc"); var cjs = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && ceilc[r.id]) cjs.push(A ? r.id + "." + WJ[ceilc[r.id]].code : WJ[ceilc[r.id]].code); }); if (cjs.length) q.set("ceilj", cjs.join(",")); else q.delete("ceilj");
+    [["ceil", ceils], ["ceilled", ceill], ["ceilsp", ceilp], ["ceilm", ceilm]].forEach(function (f) { var out = []; ROOMS.forEach(function (r) { if ((A || r.id === page) && (f[0] === "ceilm" ? f[1][r.id] !== mainDef(r.id) : f[1][r.id])) out.push(A ? r.id + "." + (f[1][r.id] + 1) : f[1][r.id] + 1); }); if (out.length) q.set(f[0], out.join(",")); else q.delete(f[0]); });
+    var tq = []; ROOMS.forEach(function (r) { if (A || r.id === page) Object.keys(tint[r.id] || {}).forEach(function (k) { if (tint[r.id][k]) tq.push((A ? r.id + "." : "") + k + "-" + tint[r.id][k]); }); }); if (tq.length) q.set("tint", tq.join(",")); else q.delete("tint");
+    if (withWalk && walking) q.set("walk", walkAt());
+    return q.toString();
 }
+function walkAt() { return [camera.position.x, camera.position.z, yaw, pitch].map(function (v) { return v.toFixed(2); }).join(","); }
+function syncUrl() {   // the address bar stays short: choices are kept in this browser, and a share link packs them into one code
+  try { if (walking) sessionStorage.setItem("walkAt-" + page, walkAt()); else sessionStorage.removeItem("walkAt-" + page);   // walk mode and where you stand survive a refresh
+    if (location.search) history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
+}
+function shareLink(code, here) { return location.origin + location.pathname + "#d=" + code + (here && walking ? "&w=" + walkAt() : ""); }
+function curCode() { return packQS(stateQS(true, false)); }
+function openDesign(d) { if (d.raw) { STKEYS.forEach(function (k) { localStorage.removeItem(KEY + k); }); Object.keys(d.raw).forEach(function (k) { localStorage.setItem(KEY + k, d.raw[k]); }); location.replace(location.pathname); location.reload(); return; }
+  location.replace(location.pathname + "#d=" + d.c + "&own=1"); location.reload(); }
+function shareOut(url, btn, title) { var done = function (t) { if (!btn) return; var old = btn.textContent; btn.textContent = t; setTimeout(function () { btn.textContent = old; }, 1800); };
+  if (navigator.share && TOUCHY) { navigator.share({ title: title || "Apartment design", text: title || "Have a look at this version of the apartment", url: url }).catch(function () {}); return; }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { done("Link copied"); }, function () { window.prompt("Copy this link", url); }); else window.prompt("Copy this link", url); }
+var shareHere = false;
+function shareBox() { var ds = designsGet(), h = '<div class="sharebox"><h2>Share and saved designs</h2><button type="button" class="copy" data-share="now">Share this design</button>' + (walking ? '<label class="shhere"><input type="checkbox" data-share="here"' + (shareHere ? " checked" : "") + "> Start them where I am standing</label>" : "") + '<p class="muted">The link carries every room\u2019s layout, colours, tiles and lights. Pieces you moved by hand are not included.</p>';
+  h += '<div class="shsave"><input type="text" maxlength="40" placeholder="Name, for example Mum\u2019s idea" aria-label="Name for this design" id="design-name"><button type="button" class="chip" data-share="save">Save</button></div>';
+  if (ds.length) h += '<ul class="designs">' + ds.map(function (d, i) { return "<li><b>" + esc(d.n) + '</b><span><button type="button" class="chip" data-dopen="' + i + '">Open</button>' + (d.c ? '<button type="button" class="chip" data-dshare="' + i + '">Share</button>' : "") + '<button type="button" class="chip danger" data-ddel="' + i + '" aria-label="Delete ' + esc(d.n) + '">\u00D7</button></span></li>'; }).join("") + "</ul>"; else h += '<p class="muted">Save versions here to compare them, for example yours and one each family member suggests.</p>';
+  return h + "</div>"; }
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
 function $(id) { return document.getElementById(id); }
 
@@ -816,7 +852,7 @@ pickerEl.addEventListener("click", function (e) { if (!pk) return; var b = e.tar
 var openSec = { pal: true };   // which fold-out sections the visitor has opened, kept across redraws
 function fold(id, title, body) { return '<details data-sec="' + id + '"' + (openSec[id] ? " open" : "") + "><summary>" + title + "</summary>" + body + "</details>"; }
 function panel() {
-  var h = "", copy = '<button type="button" class="copy" id="copy-link">Copy link to this design</button>';
+  var h = "", copy = shareBox();
   if (ALL) {
     h += '<h1>Whole apartment</h1><p class="muted">Tap the arrows to change a room.</p>' + palSection();
     ROOMS.forEach(function (r) {
@@ -852,10 +888,13 @@ function panel() {
 }
 $("panel").addEventListener("toggle", function (e) { var d = e.target; if (d.tagName === "DETAILS") openSec[d.getAttribute("data-sec")] = d.open; }, true);
 $("panel").addEventListener("click", function (e) {
-  var c = e.target.closest("#copy-link");
-  if (c) { var done = function () { c.textContent = "Link copied"; setTimeout(function () { c.textContent = "Copy link to this design"; }, 1800); };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, function () { window.prompt("Copy this link", location.href); }); else window.prompt("Copy this link", location.href);
-    return; }
+  var sb = e.target.closest("[data-share],[data-dopen],[data-dshare],[data-ddel]"); if (sb) { var ds = designsGet(), act = sb.getAttribute("data-share");
+    if (act === "here") { shareHere = sb.checked; return; }
+    if (act === "now") { shareOut(shareLink(curCode(), shareHere), sb); return; }
+    if (act === "save") { var ni = $("design-name"), nm = (ni.value || "").trim() || "Design " + (ds.filter(function (q) { return !q.auto; }).length + 1), ex = -1; ds.forEach(function (q, i) { if (q.n === nm) ex = i; }); var ent = { n: nm, c: curCode() }; if (ex >= 0) ds[ex] = ent; else ds.push(ent); designsSet(ds); panel(); return; }
+    if (sb.hasAttribute("data-dopen")) { var od = ds[+sb.getAttribute("data-dopen")]; if (od && window.confirm("Open \u201C" + od.n + "\u201D? It replaces what is on screen now, so save that first if you want to keep it.")) openDesign(od); return; }
+    if (sb.hasAttribute("data-dshare")) { var sd = ds[+sb.getAttribute("data-dshare")]; if (sd) shareOut(shareLink(sd.c, false), sb, sd.n); return; }
+    if (sb.hasAttribute("data-ddel")) { var di = +sb.getAttribute("data-ddel"); if (ds[di] && window.confirm("Delete \u201C" + ds[di].n + "\u201D?")) { ds.splice(di, 1); designsSet(ds); panel(); } return; } }
   if (e.target.closest("#restore")) { ROOMS.forEach(function (r) { if (ALL || r.id === page) hidden[r.id] = []; }); save(); syncUrl(); build(); panel(); closeMenu(); return; }
   var tb = e.target.closest("[data-tile]"); if (tb) { closeMenu(); setTile(tb.getAttribute("data-room"), +tb.getAttribute("data-tile")); var tf = $("panel").querySelector('[data-tile="' + tb.getAttribute("data-tile") + '"]'); if (tf) tf.focus({ preventScroll: true }); return; }
   var pb = e.target.closest("[data-pal],[data-pal-reset]"); if (pb) { openSec.pal = true; if (pb.hasAttribute("data-pal")) applyPalette(+pb.getAttribute("data-pal")); else resetPalette(); return; }
@@ -1030,7 +1069,7 @@ function toolbarState() {
   pad.hidden = !walking || !(TOUCHY || navigator.maxTouchPoints > 0 || /showpad/.test(location.hash)); if (typeof bSnd !== "undefined") { bSnd.hidden = true; bSnd.textContent = soundOn ? "Steps sound: on" : "Steps sound: off"; bSnd.setAttribute("aria-pressed", String(soundOn)); }
   hint.textContent = walking && TOUCH ? "Left thumb: push the stick to walk \u00B7 drag the view to look \u00B7 aim the dot, then Use or Change" : walking ? "Click the view to look with the mouse · W A S D to walk · Space jumps · C crouches · X sits · G moves a piece · T time · V full screen · aim the dot: click or E opens, F changes the piece · Esc frees the mouse" : HINT0;
 }
-bWalk.addEventListener("click", function () { if (walking) stopWalk(); else startWalk(); bWalk.blur(); });
+bWalk.addEventListener("click", function () { if (walking) stopWalk(); else { startWalk(); if (TOUCHY) setFull(true); } bWalk.blur(); });
 // on-screen walk buttons and finger look, for phones and tablets
 var joy = { f: 0, s: 0 };
 var pad = document.createElement("div"); pad.className = "dpad"; pad.hidden = true; pad.setAttribute("aria-label", "Walk controls");
@@ -1064,11 +1103,18 @@ var bTime = document.createElement("button"); bTime.type = "button"; bTime.class
 bTime.addEventListener("click", function (e) { stepHour(e.shiftKey ? -1 : 1); bTime.blur(); });
 // full screen for walking: hides the page header and the side panel, and asks the browser for real full screen where it allows it
 var bFull = document.createElement("button"); bFull.type = "button"; bFull.className = bWalk.className; bFull.hidden = true; bTime.parentNode.insertBefore(bFull, bTime.nextSibling);
-function setFull(on) { document.body.classList.toggle("immerse", on); try { if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) { var pr = document.documentElement.requestFullscreen(); if (pr && pr.catch) pr.catch(function () {}); } else if (!on && document.fullscreenElement) document.exitFullscreen(); } catch (e) {} resize(); toolbarState(); setTimeout(resize, 150); }
+// phones: full screen turns the phone's view sideways where the browser allows it (Android); where it cannot (iPhone), a short note asks to turn the phone
+function landscape() { try { if (TOUCHY && screen.orientation && screen.orientation.lock) { var lp = screen.orientation.lock("landscape"); if (lp && lp.catch) lp.catch(function () {}); } } catch (e) {} }
+var turnEl = document.createElement("div"); turnEl.className = "turntip"; turnEl.hidden = true; turnEl.textContent = "\u21BB Turn your phone sideways for a wider view"; document.querySelector(".stage").appendChild(turnEl);
+function turnTip(on) { setTimeout(function () { turnEl.hidden = !(on && TOUCHY && window.innerHeight > window.innerWidth && document.body.classList.contains("immerse")); if (!turnEl.hidden) setTimeout(function () { turnEl.hidden = true; }, 6000); }, 900); }
+window.addEventListener("resize", function () { if (window.innerWidth > window.innerHeight) turnEl.hidden = true; });
+function setFull(on) { document.body.classList.toggle("immerse", on); try { if (on && !document.fullscreenElement && document.documentElement.requestFullscreen) { var pr = document.documentElement.requestFullscreen(); if (pr && pr.then) pr.then(landscape, function () {}); } else if (!on && document.fullscreenElement) document.exitFullscreen(); if (!on && screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {} turnTip(on); resize(); toolbarState(); setTimeout(resize, 150); }
 bFull.addEventListener("click", function () { setFull(!document.body.classList.contains("immerse")); bFull.blur(); });
 document.addEventListener("fullscreenchange", function () { if (!document.fullscreenElement && document.body.classList.contains("immerse")) setFull(false); else setTimeout(resize, 60); });
 var bSet = document.createElement("button"); bSet.type = "button"; bSet.className = bWalk.className; bSet.textContent = "\u2699 Settings"; bSet.title = "Lighting, time of day, sound and graphics"; tb.appendChild(bSet);
 bSet.addEventListener("click", function () { if (pk && pk.kind === "settings") closePicker(); else openPicker("settings", ROOMS[0].id); bSet.blur(); });
+var bShare = document.createElement("button"); bShare.type = "button"; bShare.className = bWalk.className; bShare.textContent = "Share"; bShare.title = "Share this design as a link"; tb.appendChild(bShare);
+bShare.addEventListener("click", function () { shareOut(shareLink(curCode(), shareHere), bShare); bShare.blur(); });
 var bBack = document.createElement("button"); bBack.type = "button"; bBack.className = bWalk.className; bBack.hidden = true; bBack.textContent = "Reset positions"; bBack.title = "Put every moved piece back where the layout has it"; bFull.parentNode.insertBefore(bBack, bFull.nextSibling);
 function anyMoved() { return built.some(function (b) { var mm = moved[b.room.id]; return mm && Object.keys(mm).length > 0; }); }
 bBack.addEventListener("click", function () { moveEnd(); built.forEach(function (b) { delete moved[b.room.id]; }); try { localStorage.setItem(KEY + "-moved", JSON.stringify(moved)); } catch (e) {} build(); toolbarState(); bBack.blur(); });
@@ -1104,6 +1150,8 @@ if (THREE.MTLLoader && THREE.OBJLoader) new THREE.MTLLoader().setPath("models/dr
     var g = new THREE.Group(); g.add(o); SK.models.dressing = g; build();
   });
 });
+if (SHARED) save();   // a design that arrived by link becomes this browser\u2019s current one
+if (/sharecode/.test(location.hash)) setTimeout(function () { console.log("SHARE " + shareLink(curCode(), false) + " ADDR " + location.href); }, 1500);   // test hook
 if (location.hash === "#walk") startWalk();
 if (/opensettings/.test(location.hash)) setTimeout(function () { openPicker("settings", ROOMS[0].id); }, 2600);   // test hook
 try { var qw = (walk0 || "").split(",").map(Number); if (qw.length === 4 && qw.every(isFinite)) { startWalk(); var fw = freeSpot(qw[0], qw[1]); camera.position.x = fw[0]; camera.position.z = fw[1]; yaw = qw[2]; pitch = Math.max(-1.3, Math.min(1.3, qw[3])); syncUrl(); } } catch (e) {}
