@@ -160,7 +160,7 @@ body.immerse .stage{height:auto}
 
 #picker{display:flex;flex-direction:column;gap:10px}
 body.picking #panel{display:none}
-body.immerse.picking aside{display:flex;position:fixed;top:0;right:0;bottom:0;width:min(400px,92vw);z-index:30;box-shadow:-8px 0 24px rgba(0,0,0,.3)}
+body.immerse.picking aside{display:flex;position:fixed;top:0;right:0;bottom:0;height:100vh;height:100dvh;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;border-top:0;width:min(400px,92vw);z-index:30;box-shadow:-8px 0 24px rgba(0,0,0,.3)}
 #picker[hidden]{display:none}
 #picker h3{margin:8px 0 0;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
 .pkhead{display:flex;align-items:center;gap:12px;position:sticky;top:-20px;background:var(--panel);padding:10px 0;margin-top:-10px;z-index:2}
@@ -267,3 +267,5 @@ body.immerse.picking aside{display:flex;position:fixed;top:0;right:0;bottom:0;wi
 .turntip{position:absolute;left:50%;top:18px;transform:translateX(-50%);z-index:6;padding:10px 16px;border-radius:999px;background:rgba(20,28,30,.85);color:#fff;font-size:.92rem;white-space:nowrap;pointer-events:none}
 .turntip[hidden]{display:none}
 @media (orientation:landscape) and (max-height:520px){.joy{width:112px;height:112px;bottom:14px}.acts{bottom:14px}.toolbar button{padding:6px 10px;font-size:.82rem}}
+
+body.immerse.picking #picker{flex:none}
